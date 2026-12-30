@@ -219,11 +219,40 @@ export function scene(canvas: HTMLCanvasElement) {
       burst.instanceColor!.needsUpdate = true;
     },
     capture(draw: (c: HTMLCanvasElement) => void) {
+      const prevW = canvas.clientWidth || 320;
+      const prevH = canvas.clientHeight || 320;
+      const prevDpr = renderer.getPixelRatio();
+      const prevRot = group.rotation.clone();
+      const prevPos = group.position.clone();
+      const prevScale = group.scale.clone();
+
+      const snapSize = profile.tier === "lite" ? 540 : 680;
+      renderer.setPixelRatio(1);
+      renderer.setSize(snapSize, snapSize, false);
+      camera.top = 1.45;
+      camera.bottom = -1.45;
+      camera.right = 1.45;
+      camera.left = -1.45;
+      camera.updateProjectionMatrix();
+
+      group.rotation.set(0.08, 0.16, 0.11);
+      group.position.set(0, -0.09, 0);
+      group.scale.set(1, 1, 1);
+      material.uniforms.power.value = 0;
+
       visible(true);
       burst.visible = false;
       renderer.render(world, camera);
       draw(canvas);
-      visible(false);
+
+      group.rotation.copy(prevRot);
+      group.position.copy(prevPos);
+      group.scale.copy(prevScale);
+      material.uniforms.power.value = power;
+      renderer.setPixelRatio(prevDpr);
+      renderer.setSize(prevW, prevH, false);
+      resize();
+      visible(start < 0);
       burst.visible = start >= 0 && performance.now() - start < 3000;
       renderer.render(world, camera);
     },

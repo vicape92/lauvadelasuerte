@@ -474,14 +474,33 @@ export function mount(
     history.pushState(null, "", location.pathname);
     route();
   };
-  el("card").onclick = async () => {
+  const cardBtn = el<HTMLButtonElement>("card");
+  const cardStatus = document.getElementById("card-status");
+  let savingCard = false;
+  cardBtn.onclick = async () => {
+    if (savingCard) return;
+    savingCard = true;
+    cardBtn.setAttribute("aria-busy", "true");
+    if (cardStatus) cardStatus.textContent = "Generando tu tarjeta 3D…";
     try {
       await app.saveCard();
+      if (cardStatus) {
+        cardStatus.textContent =
+          "Tarjeta 3D lista. Sube la imagen descargada a tu historia de Instagram.";
+      }
     } catch {
-      notify("No se pudo guardar la tarjeta. Vuelve a intentarlo.");
+      const msg = "No se pudo guardar la tarjeta. Vuelve a intentarlo.";
+      if (cardStatus) cardStatus.textContent = msg;
+      notify(msg);
+    } finally {
+      savingCard = false;
+      cardBtn.removeAttribute("aria-busy");
     }
   };
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => {
+    if (cardStatus) cardStatus.textContent = "";
+    void route();
+  });
   route();
   return activate2DFallback;
 }

@@ -41,7 +41,9 @@ const app = capsule({
   },
   cards: {
     async share(wish) {
-      await shareCard(await makeCard(wish, model?.capture));
+      await shareCard(
+        await makeCard(wish, model?.capture, backdrop?.captureCard),
+      );
     },
   },
 });

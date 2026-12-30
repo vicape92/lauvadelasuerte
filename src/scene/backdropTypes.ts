@@ -78,6 +78,7 @@ export interface BackdropController {
   setPaused(paused: boolean): void;
   isPaused(): boolean;
   getHint(id: number): string;
+  captureCard(themeId: number, draw: (canvas: HTMLCanvasElement) => void): void;
   resize(): void;
   dispose(): void;
 }
