@@ -20,7 +20,7 @@ npm run build
 npm run preview
 ```
 
-Para usar solo la interfaz, publica **el contenido de dist/** en la raíz de la web. En Cloudflare Pages, por ejemplo, configura Node 24, el comando de compilación `npm run build` y la salida `dist`. Asocia lauvadelasuerte.es y activa HTTPS. No hace falta configurar redirecciones SPA. Prueba los enlaces desde el dominio definitivo, ya que cada enlace conserva el origen desde el que se crea. Las etiquetas sociales apuntan al dominio de producción.
+Publica únicamente dist/ en la raíz pública con HTTPS. Mantén el código del servidor y los deseos fuera de esa carpeta. Los enlaces conservan el origen desde el que se crean.
 
 ## Configuración
 
@@ -60,12 +60,61 @@ Prueba Safari iOS, Chrome Android y WhatsApp en equipos reales. Comprueba el tec
 
 Al crear una uva o abrir un mensaje se ofrecen cuatro botones para compartir el enlace completo. WhatsApp, Facebook y X abren sus interfaces para preparar la publicación. Comprueba que se conserva el fragmento #u= al enviar, porque algunas aplicaciones reescriben los enlaces. Instagram copia el enlace y permite abrir Instagram para pegarlo en un mensaje o una historia. Si el portapapeles no está disponible aparece un campo seleccionable. Para enviar la imagen con el mensaje ya visible, usa Compartir / Guardar tarjeta. Los iconos son SVG locales y no se cargan SDK de redes sociales.
 
-## Registro privado de deseos
+## Ranking voluntario y privacidad
 
-Despliega desde la raíz del repositorio con la integración Git de Cloudflare Pages para incluir `functions/api/deseos.js`. Crea un bucket R2 privado sin dominio público, vincúlalo a Pages con el nombre `DESEOS` y vuelve a desplegar. Usa otro bucket para pruebas. Vite y la publicación estática por sí solos no ejecutan la función.
+La interfaz y la función de escritura están desactivadas por defecto para el ranking. El enlace funciona localmente. La página /privacidad.html permite ejercer la retirada incluso después del cierre.
 
-Al crear el enlace se envía el texto a POST /api/deseos, incluso si se cancela la compartición. Abrir, copiar y reenviar no generan registros adicionales. El navegador puede compartir aunque falle el registro. Comprueba el estado 204 en la pestaña Red y el objeto en R2. Un 503 indica un problema de almacenamiento.
+### Despliegue en Contabo
 
-Cada objeto de deseos/ contiene una línea UTF-8 terminada en LF. Para obtener un único archivo, descarga ese prefijo en una carpeta privada vacía y ejecuta desde ella `find . -name '*.txt' -exec cat {} + > ../deseos.txt`. El orden es arbitrario. Mantén la exportación fuera de la web y del repositorio.
+Usa Node 24, un usuario dedicado sin privilegios y un directorio privado en la UE. Desde la raíz del proyecto ejecuta `node server/index.js` bajo un supervisor con reinicio automático. No hacen falta dependencias de npm para el proceso del servidor. Ejemplo de unidad systemd adaptando rutas y usuario:
 
-La función no guarda IP, cookies, enlace ni campos de nombres. El propio texto puede identificar a alguien. Revisa los registros técnicos del proveedor, limita la frecuencia de peticiones a la ruta y configura la caducidad de objetos en R2 según el plazo de conservación elegido.
+```ini
+[Unit]
+Description=Ranking de La Uva de la Suerte
+[Service]
+User=lauva
+WorkingDirectory=/opt/lauva
+StateDirectory=lauva
+StateDirectoryMode=0700
+UMask=0077
+Environment=SITE_ORIGIN=https://lauvadelasuerte.es
+Environment=RANKING_ENABLED=true
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target
+```
+
+El servicio escucha en 127.0.0.1:8787. Redirige www al dominio canónico. Ejemplo de proxy Nginx (primera línea en http y bloque location dentro del servidor HTTPS):
+
+```nginx
+limit_req_zone $binary_remote_addr zone=ranking:10m rate=10r/m;
+
+location = /api/deseos {
+    access_log off;
+    client_max_body_size 1600;
+    limit_req zone=ranking burst=5 nodelay;
+    proxy_pass_request_headers off;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header Content-Type $content_type;
+    proxy_set_header X-Consent $http_x_consent;
+    proxy_set_header X-Withdrawal-Code $http_x_withdrawal_code;
+    proxy_pass http://127.0.0.1:8787;
+}
+```
+
+Antes de activar, comprobar contratos de alojamiento y correo, accesos, copias, conservación de registros técnicos y posibles transferencias. Completar la información pública con los plazos y garantías reales. Excluir el directorio de deseos de snapshots y copias persistentes. No registrar cuerpos, códigos, cabeceras ni IP en la ruta. Verificar los recursos y cookies reales en producción. Revisar la consideración económica de las donaciones. No reutilizar mensajes previos sin base jurídica.
+
+Compila con `VITE_RANKING_ENABLED=true npm run build` para mostrar la casilla. Para cerrar la convocatoria desactiva ambas variables y vuelve a desplegar manteniendo el servicio de retirada y purga. Vite solo sirve el cliente. Comprueba en HTTPS que sin marcar no sale un POST y que al marcar se recibe 204. Verifica también la retirada por DELETE con respuesta 204.
+
+### Conservación y análisis
+
+Cada archivo en /var/lib/lauva/ranking-es-v1/ contiene solo una línea UTF-8 normalizada. WISH_DIR permite cambiar el directorio base. El código privado se genera en el navegador y solo se usa su huella como nombre de archivo. El directorio identifica la versión de consentimiento y la fecha de modificación permite calcular la caducidad. Conservar el formulario y política de cada versión. No modificar los archivos durante el análisis.
+
+El servicio purga al arrancar y cada hora con una hora de margen sobre los 30 días. Monitorizar caídas, fallos de purga y antigüedad de archivos. Si se retira el servicio, mantener una tarea de borrado hasta vaciar el directorio. La purga no alcanza copias o exportaciones.
+
+Agrupar antes del vencimiento. No conservar extractos, publicar frases ni enviar texto a terceros para análisis. Excluir datos sensibles y de terceros, evitar grupos que permitan identificar personas y recalcular con las retiradas antes de anonimizar. Indicar fechas, número de aportaciones y que España es una declaración voluntaria. Se cuentan aportaciones, sin verificar personas únicas.

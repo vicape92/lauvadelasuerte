@@ -721,3 +721,27 @@ body[data-theme="1"] #fruit:after {
     gap: 6px;
   }
 }
+.ranking-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.ranking-choice input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--purple);
+}
+#receipt {
+  padding: 14px;
+  background: #f5efff;
+  border-radius: 16px;
+  margin-block: 14px;
+  font-size: 14px;
+}
+#receipt p {
+  margin-bottom: 6px;
+}
