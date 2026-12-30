@@ -53,9 +53,11 @@ button {
   color: inherit;
   font-weight: 750;
 }
-button:active {
+button:active,
+a.circle:active {
   transform: scale(0.97);
 }
+a:focus-visible,
 button:focus-visible,
 input:focus,
 textarea:focus {
@@ -77,9 +79,14 @@ button svg,
   width: 44px;
   height: 44px;
   background: #ffffff82;
+  color: inherit;
+  text-decoration: none;
   display: grid;
   place-items: center;
   border: 1px solid #fffc;
+  transition:
+    background 0.18s,
+    transform 0.18s;
 }
 .circle:hover,
 .secondary:hover {
@@ -300,12 +307,52 @@ h2 {
 p {
   margin-bottom: 18px;
 }
-.coffee {
-  display: block;
-  text-align: center;
-  margin-top: 20px;
+.donate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  margin-top: 14px;
+  border-radius: 14px;
+  border: 1px solid #e7dbfa;
+  background: #f6f0ff;
+  color: #4f2692;
   font-size: 14px;
-  color: #754d9b;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    transform 0.18s;
+}
+.donate:hover {
+  background: #ede2ff;
+  border-color: #d6c0f8;
+}
+.donate:active {
+  transform: scale(0.98);
+}
+.donate-subtle {
+  margin: 2px 0 14px;
+  background: transparent;
+  border-color: transparent;
+  color: #6b4697;
+}
+.donate-subtle:hover {
+  background: #f6f0ff;
+  border-color: #e7dbfa;
+  color: #4f2692;
+}
+.donate svg,
+.donate-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
+  flex: none;
 }
 [hidden] {
   display: none !important;
@@ -515,6 +562,12 @@ body.receiving main {
 .social {
   margin: 20px auto;
 }
+.social small {
+  display: block;
+  line-height: 1.4;
+  color: #5b4d70;
+  margin-bottom: 14px;
+}
 .networks {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -577,6 +630,41 @@ body.receiving main {
 #share h2 {
   font-size: 26px;
 }
+#share .social {
+  margin: 16px auto 22px;
+}
+#share .social small {
+  margin-bottom: 20px;
+}
+#share .networks {
+  padding-block: 6px;
+}
+.counter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  margin: 0 0 12px;
+  border-radius: 999px;
+  background: #f3ebff;
+  border: 1px solid #e7d8ff;
+  color: #4f2692;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.counter-pill strong {
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+.counter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--purple);
+  box-shadow: 0 0 0 3px #642ad126;
+  flex: none;
+}
 #link {
   font-size: 16px;
   text-overflow: ellipsis;
@@ -590,6 +678,11 @@ body.receiving main {
   font-weight: 750;
 }
 @media (max-width: 800px) {
+  .counter-pill {
+    font-size: 12px;
+    padding: 4px 10px;
+    margin-bottom: 6px;
+  }
   #intro {
     font-size: 26px;
   }

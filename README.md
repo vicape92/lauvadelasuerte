@@ -19,9 +19,10 @@ El proyecto Compose contiene un único servicio. Node sirve la web y la API. Doc
 | WISH_KEY | obligatorio | Clave de cifrado independiente, 64 caracteres hexadecimales |
 | SITE_ORIGIN | https://lauvadelasuerte.victorcastro.es | Origen HTTPS canónico sin barra final para validar POST y DELETE |
 | RANKING_ENABLED | false | Activa con true el formulario y la escritura tras verificar privacidad, copias y protección contra abuso |
-| VITE_BUYMEACOFFEE_URL | vacío | Enlace público de apoyo opcional |
+| REVOLUT_URL / VITE_REVOLUT_URL | vacío | Enlace público opcional de Revolut.me para donaciones (`https://revolut.me/<usuario>`) |
+| GRAPE_COUNTER_BASE / VITE_GRAPE_COUNTER_BASE | 0 | Número base que se suma al contador real de uvas creadas guardado en Supabase |
 
-En Docker, RANKING_ENABLED controla la web y la API en tiempo de ejecución. VITE_RANKING_ENABLED solo se usa con Vite fuera de Docker. El cierre de la convocatoria mantiene la purga y la retirada.
+En Docker, RANKING_ENABLED, REVOLUT_URL y GRAPE_COUNTER_BASE (o sus equivalentes `VITE_*`) controlan la web y la API en tiempo de ejecución. VITE_RANKING_ENABLED solo se usa con Vite fuera de Docker. El cierre de la convocatoria mantiene la purga y la retirada.
 
 ### Primera publicación de pruebas
 
@@ -30,7 +31,8 @@ En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcas
 ```dotenv
 SITE_ORIGIN=https://lauvadelasuerte.victorcastro.es
 RANKING_ENABLED=false
-VITE_BUYMEACOFFEE_URL=
+VITE_REVOLUT_URL=
+GRAPE_COUNTER_BASE=0
 ```
 
 Para esta primera publicación basta con este bloque en el Caddyfile existente:
@@ -39,7 +41,7 @@ Para esta primera publicación basta con este bloque en el Caddyfile existente:
 lauvadelasuerte.victorcastro.es {
     header X-Robots-Tag "noindex, nofollow"
     encode zstd gzip
-    @api path /api/deseos /api/challenge
+    @api path /api/deseos /api/challenge /api/uvas
     request_body @api {
         max_size 2KB
     }
@@ -60,7 +62,7 @@ Añade al Caddyfile existente, o integra las directivas si ya hay un bloque para
 ```caddyfile
 lauvadelasuerte.es {
     encode zstd gzip
-    @api path /api/deseos /api/challenge
+    @api path /api/deseos /api/challenge /api/uvas
     request_body @api {
         max_size 2KB
     }
@@ -131,7 +133,7 @@ Publica únicamente dist/ en la raíz pública con HTTPS. Mantén el código del
 
 ## Configuración
 
-Copia .env.example a .env.local y cambia VITE_BUYMEACOFFEE_URL por la URL HTTPS de tu perfil. Si falta, está vacía o conserva TU_USUARIO, el apoyo se oculta. Recompila después de cambiarla. El valor se incluye en el cliente y debe ser público.
+Copia `.env.example` a `.env.local` y cambia `VITE_REVOLUT_URL` por la URL HTTPS de tu enlace público de Revolut.me (`https://revolut.me/<usuario>` o con importe predefinido como `https://revolut.me/<usuario>/eur3`). Si falta, está vacía o conserva `TU_USUARIO`, la opción de donación se oculta. En local con Vite recompila después de cambiarla; en Docker basta con actualizar `REVOLUT_URL` (o `VITE_REVOLUT_URL`) y recrear el contenedor. El valor se incluye en el cliente y debe ser público.
 
 ## Arquitectura hexagonal
 
@@ -201,7 +203,7 @@ El servicio escucha en 127.0.0.1:8787. Redirige www al dominio canónico. Ejempl
 ```nginx
 limit_req_zone $binary_remote_addr zone=ranking:10m rate=10r/m;
 
-location ~ ^/api/(deseos|challenge)$ {
+location ~ ^/api/(deseos|challenge|uvas)$ {
     access_log off;
     client_max_body_size 1600;
     limit_req zone=ranking burst=5 nodelay;
@@ -219,6 +221,7 @@ location ~ ^/api/(deseos|challenge)$ {
     proxy_set_header X-Challenge-Request $http_x_challenge_request;
     proxy_set_header X-Pow-Challenge $http_x_pow_challenge;
     proxy_set_header X-Pow-Nonce $http_x_pow_nonce;
+    proxy_set_header X-Grape-Created $http_x_grape_created;
     proxy_set_header X-Hp $http_x_hp;
     proxy_pass http://127.0.0.1:8787;
 }

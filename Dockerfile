@@ -12,7 +12,7 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 STATIC_DIR=/app/dist
 COPY --from=build --chown=65532:65532 /app/dist ./dist
 COPY --from=build --chown=65532:65532 /app/server ./server
-COPY --from=build --chown=65532:65532 /app/src/domain/wish.ts ./src/domain/wish.ts
+COPY --from=build --chown=65532:65532 /app/src/domain ./src/domain
 COPY --from=build --chown=65532:65532 /app/package.json ./
 USER 65532:65532
 EXPOSE 8787

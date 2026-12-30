@@ -63,6 +63,12 @@
             d="M4 20h4.2L19.5 8.7a2.1 2.1 0 0 0-3-3L5.2 17 4 20Zm10.8-12.6 3 3"
           />
         </symbol>
+        <symbol id="revolut" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            d="M5.9 9.3h3V20h-3V9.3ZM5.9 4h6.7a4.35 4.35 0 0 1 1.75 8.34L18.1 20h-3.6L11 12.7h-.7V10h2.3a1.65 1.65 0 0 0 0-3.3H5.9V4Z"
+          />
+        </symbol>
       </defs>
     </svg>
     <canvas hidden id="table" aria-hidden="true"></canvas>
@@ -72,8 +78,15 @@
         <img width="34" src="/favicon.svg" alt="" />La Uva de la Suerte
       </div>
       <div class="flex gap-2">
-        <button id="mute" class="circle" aria-label="Silenciar sonido">
-          <svg><use href="#sound" /></svg></button
+        <a
+          id="donate-header"
+          class="circle donate-icon"
+          hidden
+          aria-label="Apoyar con Revolut"
+          title="Apoyar con Revolut"
+          ><svg aria-hidden="true"><use href="#revolut" /></svg></a
+        ><button id="mute" class="circle" aria-label="Silenciar sonido">
+          <svg aria-hidden="true"><use href="#sound" /></svg></button
         ><button id="info" class="circle" aria-label="Acerca de y privacidad">i</button>
       </div>
     </header>
@@ -114,6 +127,11 @@
         </div>
       </section>
       <form id="creator" class="sheet">
+        <p id="grape-counter" class="counter-pill" hidden>
+          <span class="counter-dot" aria-hidden="true"></span>
+          <strong id="grape-count">0</strong>
+          <span id="grape-count-label">uvas creadas</span>
+        </p>
         <h1>Crea tu uva<span> ✦</span></h1>
         <div class="flex items-center justify-between">
           <label for="message">Tu mensaje para 2027</label
@@ -177,7 +195,10 @@
         <div class="social" id="resend"></div>
         <button class="secondary" id="card">Compartir / Guardar tarjeta</button
         ><button id="new" class="primary">Envía tu propia uva</button
-        ><a class="coffee" hidden>¿Te ha gustado? Invítame a un café ☕</a>
+        ><a class="donate" hidden
+          ><svg aria-hidden="true"><use href="#revolut" /></svg
+          ><span>¿Te ha gustado? Apoya con Revolut</span></a
+        >
       </section>
     </main>
     <dialog id="about">
@@ -192,7 +213,10 @@
       <p>
         <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad, cookies y aviso legal</a>
       </p>
-      <a class="coffee" hidden>¿Te ha gustado? Invítame a un café ☕</a>
+      <a class="donate" hidden
+        ><svg aria-hidden="true"><use href="#revolut" /></svg
+        ><span>¿Te ha gustado? Apoya con Revolut</span></a
+      >
     </dialog>
     <template id="networks">
       <small>Al elegir una red, esta puede recibir el enlace completo antes del envío.</small>
@@ -261,7 +285,11 @@
         class="primary"
       >
         Copiar enlace</button
-      ><button id="preview" class="secondary">Vista previa</button>
+      ><button id="preview" class="secondary">Vista previa</button
+      ><a class="donate donate-subtle" hidden
+        ><svg aria-hidden="true"><use href="#revolut" /></svg
+        ><span>¿Te ha gustado? Apoya con Revolut</span></a
+      >
     </dialog>
     <dialog id="welcome" closedby="any" aria-labelledby="welcome-title">
       <button type="button" class="close" aria-label="Cerrar">×</button>

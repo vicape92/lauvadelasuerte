@@ -1,7 +1,8 @@
 import { loadSite } from "./static.js";
 import { createServer } from "node:http";
 import { onRequest } from "./deseos.js";
-import { storage } from "./storage.js";
+import { onCounterRequest } from "./counter.js";
+import { counterStorage, storage } from "./storage.js";
 import { buildSecurityHeaders, createSecurityContext } from "./security.js";
 
 const parsedOrigin = new URL(process.env.SITE_ORIGIN || "https://lauvadelasuerte.es");
@@ -21,10 +22,24 @@ const loopbackHosts = new Set([
 ]);
 
 const DESEOS = storage();
+const COUNTER = counterStorage();
 const SECURITY = createSecurityContext(process.env);
-const env = { DESEOS, SECURITY, RANKING_ENABLED: process.env.RANKING_ENABLED };
+const counterBase = process.env.GRAPE_COUNTER_BASE || process.env.VITE_GRAPE_COUNTER_BASE;
+const env = {
+  DESEOS,
+  COUNTER,
+  SECURITY,
+  RANKING_ENABLED: process.env.RANKING_ENABLED,
+  GRAPE_COUNTER_BASE: counterBase,
+};
 const site = process.env.STATIC_DIR
-  ? await loadSite(process.env.STATIC_DIR, env.RANKING_ENABLED, process.env.BUYMEACOFFEE_URL, origin)
+  ? await loadSite(
+      process.env.STATIC_DIR,
+      env.RANKING_ENABLED,
+      process.env.REVOLUT_URL || process.env.VITE_REVOLUT_URL,
+      origin,
+      counterBase,
+    )
   : undefined;
 
 const baseHeaders = buildSecurityHeaders({ isHttps });
@@ -70,7 +85,7 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
   });
 
   const pathname = rawUrl.split("?")[0];
-  if (pathname === "/api/deseos" || pathname === "/api/challenge") {
+  if (pathname === "/api/deseos" || pathname === "/api/challenge" || pathname === "/api/uvas") {
     if (rawUrl !== pathname) {
       return res.writeHead(400, { ...apiErrorHeaders, Connection: "close" }).end();
     }
@@ -80,13 +95,17 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
     if (pathname === "/api/challenge" && req.method !== "GET") {
       return res.writeHead(405, { ...apiErrorHeaders, Allow: "GET" }).end();
     }
+    if (pathname === "/api/uvas" && !["GET", "POST"].includes(req.method)) {
+      return res.writeHead(405, { ...apiErrorHeaders, Allow: "GET, POST" }).end();
+    }
     if (req.method === "POST") {
+      const maxBytes = pathname === "/api/uvas" ? 0 : 1600;
       const cl = req.headers["content-length"];
       if (cl !== undefined) {
         if (!/^\d{1,10}$/.test(String(cl).trim())) {
           return res.writeHead(400, { ...apiErrorHeaders, Connection: "close" }).end();
         }
-        if (Number(cl) > 1600) {
+        if (Number(cl) > maxBytes) {
           res.writeHead(413, { ...apiErrorHeaders, Connection: "close" }).end();
           req.destroy();
           return;
@@ -97,10 +116,13 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
       const request = new Request(origin + pathname, {
         method: req.method,
         headers: req.headers,
-        body: req.method === "POST" ? req : undefined,
+        body: req.method === "POST" && pathname === "/api/deseos" ? req : undefined,
         duplex: "half",
       });
-      const result = await onRequest({ request, env, ipKey });
+      const result =
+        pathname === "/api/uvas"
+          ? await onCounterRequest({ request, env, ipKey })
+          : await onRequest({ request, env, ipKey });
       const outHeaders = Object.fromEntries(result.headers.entries());
       if (result.status === 413 || result.status === 400) {
         outHeaders.Connection = "close";
