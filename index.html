@@ -63,7 +63,7 @@
       <div class="flex gap-2">
         <button id="mute" class="circle" aria-label="Silenciar sonido">
           <svg><use href="#sound" /></svg></button
-        ><button id="info" class="circle" aria-label="Acerca de">i</button>
+        ><button id="info" class="circle" aria-label="Acerca de y privacidad">i</button>
       </div>
     </header>
     <main>
@@ -135,7 +135,16 @@
           <legend>Elige el acabado</legend>
           <div class="flex justify-between" id="choices"></div>
         </fieldset>
-        <p class="text-sm">Al crear el enlace guardamos solo el texto del deseo, aunque canceles el envío. Evita incluir datos personales.</p>
+        <p class="text-sm">El enlace incluye el mensaje y los nombres sin cifrar. Evita datos personales o sensibles.
+          <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad y aviso legal</a>
+        </p>
+        <div id="ranking" hidden>
+          <label class="ranking-choice">
+            <input id="participate" type="checkbox" autocomplete="off" />
+            <span>Participo desde España, tengo al menos 14 años y autorizo a Víctor Manuel Castro Pérez a guardar mi texto hasta 30 días para publicar los 10 temas más frecuentes.</span>
+          </label>
+          <p class="text-sm">Opcional. Se envía al crear el enlace aunque canceles después. Podrás retirarlo con tu código privado. <a class="underline" href="/privacidad.html#ranking" target="_blank" rel="noreferrer">Detalles y derechos</a></p>
+        </div>
         <button class="primary">
           <svg><use href="#send" /></svg>Crear y compartir uva
         </button>
@@ -158,11 +167,15 @@
         lo reciba podrá abrirla tantas veces como quiera.
       </p>
       <p>
-        El enlace contiene el mensaje sin cifrar. Al crearlo guardamos el texto del deseo sin los campos De y Para. Evita incluir datos personales.
+        El enlace incluye el texto y los nombres sin cifrar. Quien tenga el enlace podrá leerlo y reenviarlo.
+      </p>
+      <p>
+        <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad, cookies y aviso legal</a>
       </p>
       <a class="coffee" hidden>¿Te ha gustado? Invítame a un café ☕</a>
     </dialog>
     <template id="networks">
+      <small>Al elegir una red, esta puede recibir el enlace completo antes del envío.</small>
       <div class="networks" role="group" aria-label="Compartir enlace">
         <button type="button">
           <i class="ig"
@@ -215,6 +228,13 @@
     <dialog id="share">
       <button class="close" aria-label="Cerrar">×</button>
       <h2>Tu uva está lista</h2>
+      <div id="receipt" hidden>
+        <p id="receipt-status" role="status"></p>
+        <label>Guarda tu código privado para retirar el deseo. No lo compartas.
+          <input readonly id="withdraw-code" />
+        </label>
+        <a class="underline" id="withdraw-link" target="_blank" rel="noreferrer">Retirar mi aportación</a>
+      </div>
       <div id="sendSocial" class="social"></div>
       <input id="link" readonly aria-label="Enlace del mensaje" /><button
         id="copy"

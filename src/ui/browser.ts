@@ -107,7 +107,13 @@ export function mount(app: CapsuleActions, model?: Preview) {
     );
     model?.set(material, clean(message.value));
   }
-  message.oninput = update;
+  const participate = el<HTMLInputElement>("participate");
+  const enabled = import.meta.env.VITE_RANKING_ENABLED === "true";
+  el("ranking").hidden = !enabled;
+  message.oninput = () => {
+    participate.checked = false;
+    update();
+  };
   const ideas = [
     "Que en 2027 nos sobren las sobremesas y nos falten las despedidas.",
     "Que por fin hagamos ese viaje del que tanto hablamos.",
@@ -118,6 +124,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
   ];
   let idea = Math.floor(Math.random() * ideas.length);
   el("idea").onclick = () => {
+    participate.checked = false;
     message.value = ideas[idea++ % ideas.length];
     update();
   };
@@ -138,16 +145,37 @@ export function mount(app: CapsuleActions, model?: Preview) {
       return;
     }
     el("copy").textContent = "Copiar enlace";
-    // No esperar a la red para conservar la activación de Web Share.
-    void fetch("/api/deseos", {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      body: w.message,
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-      keepalive: true,
-    }).catch(() => undefined);
+    const receipt = el("receipt");
+    receipt.hidden = true;
+    if (enabled && participate.checked) {
+      participate.checked = false;
+      const code = crypto.randomUUID();
+      const field = el<HTMLInputElement>("withdraw-code");
+      field.value = code;
+      el<HTMLAnchorElement>("withdraw-link").href = "/privacidad.html#" + code;
+      const status = el("receipt-status");
+      status.textContent = "Enviando tu aportación…";
+      receipt.hidden = false;
+      // No esperar a la red para conservar la activación de Web Share.
+      void fetch("/api/deseos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain;charset=UTF-8",
+          "X-Consent": "ranking-es-v1",
+          "X-Withdrawal-Code": code,
+        },
+        body: w.message,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        keepalive: true,
+      }).then((response) => response.status === 204, () => false)
+        .then((saved) => {
+          if (field.value === code)
+            status.textContent = saved ? "Aportación registrada." :
+              "No pudimos confirmar el registro. Puedes compartir la uva igualmente.";
+        });
+    }
     setupSocial(el("sendSocial"), link.value);
     share.showModal();
     if (navigator.share)
@@ -197,6 +225,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
     },
   );
   function route() {
+    participate.checked = false;
     resetGesture();
     model?.reset();
     const result = app.receive(location.hash);
