@@ -113,6 +113,23 @@ test("index.html y browser.ts exponen vaciado del formulario y evitan abrir Web 
   assert.match(shareMatch[0], /aria-labelledby="share-title"/);
   assert.match(shareMatch[0], /id="native-share"[\s\S]*?hidden/);
   assert.match(shareMatch[0], /id="create-another"/);
+  const receiptIdx = shareMatch[0].indexOf('id="receipt"');
+  assert.ok(receiptIdx > 0, 'Debe existir #receipt en #share');
+  for (const token of [
+    'id="sendSocial"',
+    'id="link"',
+    'id="copy"',
+    'id="native-share"',
+    'class="share-actions"',
+    'class="donate donate-subtle"',
+  ]) {
+    const idx = shareMatch[0].indexOf(token);
+    assert.ok(
+      idx > 0 && idx < receiptIdx,
+      `${token} debe aparecer antes que #receipt en el diálogo #share`,
+    );
+  }
+  assert.match(shareMatch[0], /<label[^>]*for="withdraw-code"/);
   assert.doesNotMatch(html, /\bon\w+=/i);
 
   const browserTs = readFileSync(resolve("src/ui/browser.ts"), "utf8");
