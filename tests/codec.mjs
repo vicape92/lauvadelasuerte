@@ -13,7 +13,7 @@ test("Enlaces compatibles y Unicode", () => {
       material,
       from: "Álex",
       to: "Cris",
-      message: "🍇".repeat(70),
+      message: "🍇".repeat(400),
     };
     assert.match(encode(wish), /^#u=[\w-]+$/);
     assert.deepEqual(decode(encode(wish)), wish);
@@ -26,7 +26,7 @@ test("Rechaza enlaces inválidos y expansión excesiva", () => {
     [1, 0, {}, "", "a"],
     [1, 0, "", "", " "],
     [1, 0, "x".repeat(31), "", "a"],
-    [1, 1, "", "", "a".repeat(141)],
+    [1, 1, "", "", "a".repeat(401)],
     [1, 0, "", "", "a".repeat(100000)],
   ])
     assert.throws(() => decode(hash(a)));

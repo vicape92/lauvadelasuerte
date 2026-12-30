@@ -5,7 +5,7 @@ import { finishes } from "../materials/shell";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
-import { clean } from "../domain/wish";
+import { clean, MESSAGE_LIMIT } from "../domain/wish";
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
@@ -99,8 +99,9 @@ export function mount(app: CapsuleActions, model?: Preview) {
     return b;
   });
   function update() {
-    message.setCustomValidity("");
-    el("count").textContent = message.value.length + "/140";
+    const count = Array.from(message.value).length;
+    message.setCustomValidity(count > MESSAGE_LIMIT ? "Máximo 400 caracteres." : "");
+    el("count").textContent = count + "/" + MESSAGE_LIMIT;
     buttons.forEach((b, i) =>
       b.setAttribute("aria-pressed", String(i === material)),
     );
@@ -137,6 +138,16 @@ export function mount(app: CapsuleActions, model?: Preview) {
       return;
     }
     el("copy").textContent = "Copiar enlace";
+    // No esperar a la red para conservar la activación de Web Share.
+    void fetch("/api/deseos", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: w.message,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      redirect: "error",
+      keepalive: true,
+    }).catch(() => undefined);
     setupSocial(el("sendSocial"), link.value);
     share.showModal();
     if (navigator.share)
