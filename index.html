@@ -411,16 +411,9 @@
     <dialog id="share" aria-labelledby="share-title">
       <button type="button" class="close" aria-label="Cerrar">×</button>
       <h2 id="share-title">Tu uva está lista</h2>
-      <div id="receipt" hidden>
-        <p id="receipt-status" role="status"></p>
-        <label>Guarda este código privado para retirar tu mensaje del ranking. No lo compartas.
-          <input readonly id="withdraw-code" />
-        </label>
-        <a class="underline" id="withdraw-link" target="_blank" rel="noreferrer">Retirar mi aportación</a>
-      </div>
       <div id="sendSocial" class="social"></div>
       <input id="link" readonly aria-label="Enlace del mensaje" />
-      <button type="button" id="copy" class="primary">
+      <button type="button" id="copy" class="primary" autofocus>
         Copiar enlace
       </button>
       <button type="button" id="native-share" class="secondary share-native" hidden>
@@ -434,6 +427,14 @@
         ><svg aria-hidden="true"><use href="#revolut" /></svg
         ><span>¿Te ha gustado? Apoya con Revolut</span></a
       >
+      <div id="receipt" hidden>
+        <div class="receipt-head">
+          <p id="receipt-status" role="status"></p>
+          <a class="receipt-withdraw" id="withdraw-link" target="_blank" rel="noreferrer">Retirar aportación</a>
+        </div>
+        <label class="receipt-label" for="withdraw-code">Código privado para retirar tu mensaje del ranking (no lo compartas)</label>
+        <input readonly id="withdraw-code" aria-describedby="receipt-status" />
+      </div>
     </dialog>
     <dialog id="welcome" closedby="any" aria-labelledby="welcome-title">
       <button type="button" class="close" aria-label="Cerrar">×</button>

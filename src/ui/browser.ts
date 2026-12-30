@@ -442,6 +442,8 @@ export function mount(
       el("copy").textContent = "Seleccionado · Copia el texto";
     }
   };
+  el<HTMLInputElement>("withdraw-code").onclick = (e) =>
+    (e.currentTarget as HTMLInputElement).select();
   nativeShareBtn.onclick = async () => {
     const outcome = await invokeNativeShare(link.value, navigator);
     if (outcome === "error") {
