@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>La Uva de la Suerte · Mensajes para 2027</title>
+    <meta
+      name="description"
+      content="Guarda tu mensaje de Año Nuevo en una uva 3D y compártelo con quien tú quieras. Sin registro."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lauvadelasuerte.es/" />
+    <meta
+      property="og:title"
+      content="Te han enviado una Uva de la Suerte 🍇"
+    />
+    <meta property="og:description" content="Abre tu mensaje para 2027" />
+    <meta
+      property="og:image"
+      content="https://lauvadelasuerte.es/og-image.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Te han enviado una Uva de la Suerte 🍇"
+    />
+    <meta name="twitter:description" content="Abre tu mensaje para 2027" />
+    <meta
+      name="twitter:image"
+      content="https://lauvadelasuerte.es/og-image.png"
+    />
+    <link rel="icon" href="/favicon.svg" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" class="absolute" aria-hidden="true">
+      <defs>
+        <symbol id="spark" viewBox="0 0 24 24">
+          <path
+            d="M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4M19 1v6m-3-3h6"
+          />
+        </symbol>
+        <symbol id="send" viewBox="0 0 24 24">
+          <path d="M21 3 3 10l8 3 3 8zM11 13 21 3" />
+        </symbol>
+        <symbol id="sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12" />
+        </symbol>
+        <symbol id="off" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5" />
+        </symbol>
+      </defs>
+    </svg>
+    <canvas hidden id="table" aria-hidden="true"></canvas>
+    <div id="sky" aria-hidden="true"></div>
+    <header class="flex items-center justify-between">
+      <div class="brand flex items-center gap-2">
+        <img width="34" src="/favicon.svg" alt="" />La Uva de la Suerte
+      </div>
+      <div class="flex gap-2">
+        <button id="mute" class="circle" aria-label="Silenciar sonido">
+          <svg><use href="#sound" /></svg></button
+        ><button id="info" class="circle" aria-label="Acerca de">i</button>
+      </div>
+    </header>
+    <main>
+      <section id="stage">
+        <h1 id="intro" hidden></h1>
+        <div id="fruit">
+          <canvas id="view" aria-label="Uva 3D. Arrastra para girar"></canvas>
+          <div id="fallback" hidden>🍇</div>
+          <button hidden id="open" aria-label="Abrir mensaje">
+            <svg viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="48" pathLength="100" />
+            </svg>
+          </button>
+        </div>
+        <div id="options">
+          <div id="hint" class="flex items-center justify-center gap-2">
+            <svg viewBox="0 0 28 24">
+              <path
+                d="M8 7C-6 10 3 18 14 17S33 9 20 7M7 3l2 4-5 2M21 20l-2-4 5-2"
+              /></svg
+            >Arrastra para girar
+          </div>
+          <label class="theme"
+            >Fondo<select id="theme" aria-label="Fondo de la uva">
+              <option value="1">Brindis</option>
+              <option value="2">Campanadas</option>
+              <option value="0">Lavanda</option>
+            </select></label
+          >
+        </div>
+        <div hidden id="hold">
+          Mantén pulsada la uva para abrirla<small>O toca dos veces</small>
+        </div>
+      </section>
+      <form id="creator" class="sheet">
+        <h1>Crea tu uva<span> ✦</span></h1>
+        <div class="flex items-center justify-between">
+          <label for="message">Tu mensaje para 2027</label
+          ><button class="idea flex items-center gap-1" type="button" id="idea">
+            <svg><use href="#spark" /></svg>Dame una idea
+          </button>
+        </div>
+        <div class="relative">
+          <textarea
+            id="message"
+            rows="3"
+            maxlength="140"
+            required
+            placeholder="Que este año…"
+          ></textarea
+          ><small id="count">0/140</small>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label
+            >Para<input
+              id="to"
+              maxlength="30"
+              placeholder="Opcional"
+              autocomplete="off" /></label
+          ><label
+            >De<input
+              id="from"
+              maxlength="30"
+              placeholder="Opcional"
+              autocomplete="off"
+          /></label>
+        </div>
+        <fieldset>
+          <legend>Elige el acabado</legend>
+          <div class="flex justify-between" id="choices"></div>
+        </fieldset>
+        <button class="primary">
+          <svg><use href="#send" /></svg>Crear y compartir uva
+        </button>
+      </form>
+      <section hidden id="result" class="sheet text-center">
+        <div id="recipient"></div>
+        <h1 id="wish"></h1>
+        <p id="author"></p>
+        <div class="social" id="resend"></div>
+        <button class="secondary" id="card">Compartir / Guardar tarjeta</button
+        ><button id="new" class="primary">Envía tu propia uva</button
+        ><a class="coffee" hidden>¿Te ha gustado? Invítame a un café ☕</a>
+      </section>
+    </main>
+    <dialog id="about">
+      <button class="close" aria-label="Cerrar">×</button>
+      <h2>La Uva de la Suerte</h2>
+      <p>
+        Escribe un mensaje para 2027, elige una uva y comparte el enlace. Quien
+        lo reciba podrá abrirla tantas veces como quiera.
+      </p>
+      <p>
+        El mensaje viaja en el enlace, sin registro ni base de datos. No está
+        cifrado. Compártelo solo con quien quieras que lo lea.
+      </p>
+      <a class="coffee" hidden>¿Te ha gustado? Invítame a un café ☕</a>
+    </dialog>
+    <template id="networks">
+      <div class="networks" role="group" aria-label="Compartir enlace">
+        <button type="button">
+          <i class="ig"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="5" />
+              <circle cx="12" cy="12" r="4.25" />
+              <circle cx="17.5" cy="6.5" r=".45" /></svg></i
+          >Instagram
+        </button>
+        <a
+          ><i class="wa"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M4 17a9.5 9.5 0 1 1 3.2 3L2 21.5z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              />
+              <path
+                fill="currentColor"
+                d="M8 6.7c.5-.3 1-.2 1.3.2l1.2 2.6c.2.5-.8 1.2-1 1.7.7 1.4 2 2.5 3.5 3.1l1.2-1.3c.4-.3 2.9.9 3.1 1.3.3 1.8-1.5 3-3.2 2.7-3.5-.7-7.9-4.9-7.5-8 .1-1 .6-1.8 1.4-2.3"
+              /></svg></i
+          >WhatsApp</a
+        >
+        <a
+          ><i class="fb"
+            ><svg viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M10 23V13H7V9.5h3V7c0-3.6 1.9-5.3 5.3-5.3 1 0 2.2.2 2.7.3v3.3h-2c-1.6 0-2 .8-2 2v2.2h4l-.6 3.5H14v10z"
+              /></svg></i
+          >Facebook</a
+        >
+        <a
+          ><i class="x"
+            ><svg viewBox="0 0 24 24" fill="currentColor">
+              <path
+                fill-rule="evenodd"
+                d="M2 3h6.4l5 6.7L19 3h2.3l-6.9 8.1L22 21h-6.5l-5.2-7L4 21H1.8l7.5-8.5zM5.3 4.6l11 14.8h2.5L7.6 4.6z"
+              /></svg></i
+          >X</a
+        >
+      </div>
+      <p role="status" hidden></p>
+    </template>
+    <dialog id="share">
+      <button class="close" aria-label="Cerrar">×</button>
+      <h2>Tu uva está lista</h2>
+      <div id="sendSocial" class="social"></div>
+      <input id="link" readonly aria-label="Enlace del mensaje" /><button
+        id="copy"
+        class="primary"
+      >
+        Copiar enlace</button
+      ><button id="preview" class="secondary">Vista previa</button>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

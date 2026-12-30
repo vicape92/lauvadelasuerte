@@ -1,0 +1,224 @@
+import { applyTable } from "./table";
+import { setupSocial } from "./social";
+import "./style.css";
+import { finishes } from "../materials/shell";
+import { gesture } from "./gesture";
+import * as sound from "../audio";
+import type { CapsuleActions } from "../application/ports";
+import { clean } from "../domain/wish";
+interface Preview {
+  set(material: number, message: string): void;
+  drag(x: number, y: number): void;
+  charge(power: number): void;
+  reset(): void;
+}
+export function mount(app: CapsuleActions, model?: Preview) {
+  const el = <T extends HTMLElement = HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
+  const message = el<HTMLTextAreaElement>("message"),
+    from = el<HTMLInputElement>("from"),
+    to = el<HTMLInputElement>("to");
+  const link = el<HTMLInputElement>("link"),
+    share = el<HTMLDialogElement>("share"),
+    open = el<HTMLButtonElement>("open");
+  let material = 0;
+  const theme = el<HTMLSelectElement>("theme");
+  const setTable = applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+  theme.onchange = () => setTable(Number(theme.value));
+  let timer = 0;
+  function notify(s: string) {
+    clearTimeout(timer);
+    el("toast").textContent = s;
+    timer = window.setTimeout(() => (el("toast").textContent = ""), 3500);
+  }
+  for (let i = 0; i < 80; i++) {
+    const star = document.createElement(i < 12 ? "b" : "i");
+    const size = Math.random() * 3 + 1;
+    star.style.cssText =
+      "left:" +
+      Math.random() * 98 +
+      "%;top:" +
+      Math.random() * 98 +
+      "%;opacity:" +
+      (Math.random() * 0.6 + 0.32) +
+      ";width:" +
+      size +
+      "px;height:" +
+      size +
+      "px;font-size:" +
+      size * 7 +
+      "px";
+    if (i < 12) star.textContent = "✦";
+    el("sky").append(star);
+  }
+  if (!model) {
+    notify("3D no disponible. Puedes seguir usando la versión sencilla.");
+  }
+  for (const event of ["pointerdown", "click"])
+    document.addEventListener(event, sound.unlock, { capture: true });
+  el("mute").onclick = () => {
+    const muted = sound.toggle();
+    el("mute")
+      .querySelector("use")!
+      .setAttribute("href", muted ? "#off" : "#sound");
+    el("mute").setAttribute(
+      "aria-label",
+      muted ? "Activar sonido" : "Silenciar sonido",
+    );
+  };
+  el("info").onclick = () => el<HTMLDialogElement>("about").showModal();
+  document
+    .querySelectorAll<HTMLButtonElement>(".close")
+    .forEach((b) => (b.onclick = () => b.closest("dialog")!.close()));
+  const coffee = import.meta.env.VITE_BUYMEACOFFEE_URL?.trim();
+  if (
+    coffee &&
+    /^https:\/\/(www\.)?buymeacoffee\.com\/[\w.-]+\/?$/.test(coffee) &&
+    !coffee.includes("TU_USUARIO")
+  ) {
+    document.querySelectorAll<HTMLAnchorElement>(".coffee").forEach((a) => {
+      a.href = coffee;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.hidden = false;
+    });
+  }
+  const buttons = finishes.map(([short, name, gradient], i) => {
+    const b = document.createElement("button"),
+      orb = document.createElement("i");
+    b.type = "button";
+    b.title = name;
+    b.setAttribute("aria-label", name);
+    orb.style.setProperty("--orb", gradient);
+    b.append(orb, short);
+    b.onclick = () => {
+      material = i;
+      update();
+    };
+    el("choices").append(b);
+    return b;
+  });
+  function update() {
+    message.setCustomValidity("");
+    el("count").textContent = message.value.length + "/140";
+    buttons.forEach((b, i) =>
+      b.setAttribute("aria-pressed", String(i === material)),
+    );
+    model?.set(material, clean(message.value));
+  }
+  message.oninput = update;
+  const ideas = [
+    "Que en 2027 nos sobren las sobremesas y nos falten las despedidas.",
+    "Que por fin hagamos ese viaje del que tanto hablamos.",
+    "Que nunca te falte alguien a quien llamar con buenas noticias.",
+    "Que este año te atrevas a empezar eso que tanto te ilusiona.",
+    "Que tengamos salud, tiempo y mil excusas para vernos.",
+    "Que la vida te devuelva todo lo bonito que das.",
+  ];
+  let idea = Math.floor(Math.random() * ideas.length);
+  el("idea").onclick = () => {
+    message.value = ideas[idea++ % ideas.length];
+    update();
+  };
+  el<HTMLFormElement>("creator").onsubmit = async (e) => {
+    e.preventDefault();
+    const w = {
+      message: clean(message.value),
+      from: clean(from.value),
+      to: clean(to.value),
+      material,
+      background: Number(theme.value),
+    };
+    try {
+      link.value = app.create(w);
+    } catch {
+      message.setCustomValidity("Escribe un mensaje válido.");
+      message.reportValidity();
+      return;
+    }
+    el("copy").textContent = "Copiar enlace";
+    setupSocial(el("sendSocial"), link.value);
+    share.showModal();
+    if (navigator.share)
+      try {
+        await navigator.share({
+          title: "La Uva de la Suerte",
+          text: "Te envío una uva de la suerte 🍇 Abre tu mensaje para 2027",
+          url: link.value,
+        });
+      } catch {
+        /* Se mantienen las opciones manuales. */
+      }
+  };
+  el("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link.value);
+      el("copy").textContent = "¡Enlace copiado!";
+    } catch {
+      link.select();
+      el("copy").textContent = "Seleccionado · Copia el texto";
+    }
+  };
+  el("preview").onclick = () => {
+    share.close();
+    location.hash = new URL(link.value).hash;
+  };
+  const resetGesture = gesture(
+    el("fruit"),
+    open,
+    (x, y) => model?.drag(x, y),
+    (p) => model?.charge(p),
+    () => {
+      const received = app.reveal();
+      if (!received) return;
+      document.body.classList.add("revealed");
+      for (const id of ["intro", "open", "hold", "fallback"])
+        el(id).hidden = true;
+      el("recipient").textContent = received.to
+        ? "Para " + received.to
+        : "Feliz 2027";
+      el("wish").textContent = received.message;
+      el("author").textContent = received.from ? "De " + received.from : "";
+      setupSocial(el("resend"), location.href);
+      el("result").hidden = false;
+      setTable(received.background ?? 0);
+      el("card").focus({ preventScroll: true });
+    },
+  );
+  function route() {
+    resetGesture();
+    model?.reset();
+    const result = app.receive(location.hash);
+    const received = result.mode === "closed" ? result.wish : undefined;
+    if (result.mode === "creator" && result.invalid) {
+      history.replaceState(null, "", location.pathname);
+      notify("El enlace está incompleto o dañado. Puedes crear otra uva.");
+    }
+    document.body.className = received ? "receiving" : "";
+    el("result").hidden = true;
+    el("fallback").hidden = !!model;
+    for (const id of ["intro", "open", "hold"]) el(id).hidden = !received;
+    for (const id of ["creator", "options"]) el(id).hidden = !!received;
+    setTable(received ? (received.background ?? 0) : Number(theme.value));
+    if (received) {
+      el("intro").textContent =
+        (received.from ? received.from + " te envía" : "Te han enviado") +
+        " una uva de la suerte para 2027";
+      model?.set(received.material, received.message);
+    } else update();
+    window.scrollTo(0, 0);
+  }
+  el("new").onclick = () => {
+    history.pushState(null, "", location.pathname);
+    route();
+  };
+  el("card").onclick = async () => {
+    try {
+      await app.saveCard();
+    } catch {
+      notify("No se pudo guardar la tarjeta. Vuelve a intentarlo.");
+    }
+  };
+  window.addEventListener("hashchange", route);
+  route();
+}
