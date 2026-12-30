@@ -10,8 +10,8 @@ export async function onRequest({ request, env }) {
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(code))
     return respond(400);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
-  const key = "ranking-es-v1/" + Array.from(new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0")).join("") + ".txt";
+  const key = Array.from(new Uint8Array(digest),
+    (byte) => byte.toString(16).padStart(2, "0")).join("");
 
   // La retirada sigue operativa aunque se cierre la recogida.
   if (request.method === "DELETE") {
@@ -46,8 +46,7 @@ export async function onRequest({ request, env }) {
   }
 
   try {
-    // Un archivo por línea evita sobrescrituras entre peticiones simultáneas.
-    const saved = await env.DESEOS.put(key, message + "\n");
+    const saved = await env.DESEOS.put(key, message);
     return respond(saved ? 204 : 409);
   } catch {
     return respond(503);

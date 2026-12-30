@@ -5,12 +5,11 @@ RUN --mount=type=secret,id=npm_ca \
     if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi && \
     npm ci --no-audit --no-fund
 COPY . .
-RUN npm test && npm run build && mkdir -m 0700 /data
+RUN npm test && npm run build
 
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 STATIC_DIR=/app/dist
-COPY --from=build --chown=65532:65532 /data /var/lib/lauva
 COPY --from=build --chown=65532:65532 /app/dist ./dist
 COPY --from=build --chown=65532:65532 /app/server ./server
 COPY --from=build --chown=65532:65532 /app/src/domain/wish.ts ./src/domain/wish.ts

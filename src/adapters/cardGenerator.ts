@@ -1,4 +1,4 @@
-import { table } from "../ui/table";
+import { table, darkTheme } from "../ui/table";
 import type { Wish } from "../domain/wish";
 type Capture = (draw: (canvas: HTMLCanvasElement) => void) => void;
 export async function makeCard(w: Wish, capture?: Capture) {
@@ -13,11 +13,11 @@ export async function makeCard(w: Wish, capture?: Capture) {
   c.fillStyle = bg;
   c.fillRect(0, 0, 1080, 1920);
   if (w.background) table(c, w.background, 1080, 1920, 540, 485, 670, true);
-  const dark = w.background === 2;
+  const dark = darkTheme(w.background);
   c.textAlign = "center";
   c.fillStyle = dark ? "#ffe09b" : w.background ? "#895007" : "#753edd";
   c.font = "bold 46px sans-serif";
-  c.fillText("✦   2027   ✦", 540, 140);
+  if (w.background !== 4) c.fillText("✦   2027   ✦", 540, 140);
   capture?.((image) => {
     const size = dark ? 482 : w.background ? 580 : 680;
     const scale = size / image.height;

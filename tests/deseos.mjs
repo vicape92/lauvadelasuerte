@@ -13,7 +13,7 @@ async function send(body, bucket, source = origin, headers = {}, enabled = "true
   return (await onRequest({ request, env: { DESEOS: bucket, RANKING_ENABLED: enabled } })).status;
 }
 
-test("Cada deseo ocupa una línea privada independiente", async () => {
+test("Cada deseo se guarda por separado", async () => {
   const lines = new Map();
   const bucket = { put: (key, value) => lines.set(key, value) };
   const max = "🍇".repeat(400);
@@ -21,7 +21,7 @@ test("Cada deseo ocupa una línea privada independiente", async () => {
     send(" Hola\r\n mundo\u2028feliz ", bucket), send(max, bucket),
   ]), [204, 204]);
   assert.equal(lines.size, 2);
-  assert.deepEqual([...lines.values()].sort(), ["Hola mundo feliz\n", max + "\n"]);
+  assert.deepEqual([...lines.values()].sort(), ["Hola mundo feliz", max]);
 });
 
 test("Rechaza entradas inválidas y señala fallos del almacén", async () => {
@@ -46,26 +46,79 @@ test("El código permite retirar solo su aportación incluso tras el cierre", as
   assert.equal(await send("Uno", bucket, origin, headers), 204);
   assert.equal(await send("Dos", bucket), 204);
   assert.equal(await send(undefined, bucket, origin, headers, "false", "DELETE"), 204);
-  assert.deepEqual([...bucket.values()], ["Dos\n"]);
+  assert.deepEqual([...bucket.values()], ["Dos"]);
 });
 
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, utimes, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { storage } from "../server/storage.js";
+import { storage, consent } from "../server/storage.js";
+import { importFiles } from "../server/import.js";
 
-test("VPS guarda una frase por archivo, evita sobrescrituras y purga a los 30 días", async (t) => {
+function fixture() {
+  const rows = new Map();
+  const env = {
+    SUPABASE_URL: "https://example.org",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+    WISH_KEY: "af".repeat(32),
+  };
+  const db = storage(env, async (url, options) => {
+    assert.equal(url.pathname, "/rest/v1/deseos");
+    assert.equal(options.headers.apikey, env.SUPABASE_SECRET_KEY);
+    const hash = url.searchParams.get("withdrawal_hash");
+    const time = url.searchParams.get("created_at");
+    if (options.method === "POST") {
+      const row = JSON.parse(options.body);
+      if (rows.has(row.withdrawal_hash))
+        return Response.json({ code: "23505" }, { status: 409 });
+      rows.set(row.withdrawal_hash, row);
+    } else if (options.method === "GET") {
+      return Response.json([...rows.values()].filter(r =>
+        !hash || r.withdrawal_hash > hash.slice(3)));
+    } else if (hash) {
+      rows.delete(hash.slice(3));
+    } else {
+      assert.ok(time.startsWith("lte."));
+      for (const [id, row] of rows)
+        if (row.created_at <= time.slice(4)) rows.delete(id);
+    }
+    return new Response(null, { status: 204 });
+  });
+  return { db, rows };
+}
+
+test("Cifra en el VPS, autentica cada registro y permite la retirada", async () => {
+  const { db, rows } = fixture();
+  const headers = { "X-Withdrawal-Code": crypto.randomUUID() };
+  assert.equal(await send("Año feliz 🍇", db, origin, headers), 204);
+  assert.equal(await send("Otro", db, origin, headers), 409);
+  const [row] = rows.values();
+  assert.match(row.withdrawal_hash, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(row).includes("feliz"));
+  assert.deepEqual(await Array.fromAsync(db.messages()), ["Año feliz 🍇"]);
+  row.ciphertext = (row.ciphertext[0] === "A" ? "B" : "A") + row.ciphertext.slice(1);
+  await assert.rejects(Array.fromAsync(db.messages()));
+  assert.equal(await send(undefined, db, origin, headers, "false", "DELETE"), 204);
+  assert.equal(rows.size, 0);
+});
+
+test("Importa sin duplicar, conserva la caducidad y omite archivos vencidos", async t => {
+  const { db, rows } = fixture();
   const root = await mkdtemp(join(tmpdir(), "uva-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const folder = join(root, "ranking-es-v1");
-  const bucket = await storage(root);
-  const headers = { "X-Withdrawal-Code": crypto.randomUUID() };
-  assert.equal(await send("A\nB", bucket, origin, headers), 204);
-  assert.equal(await send("Otro", bucket, origin, headers), 409);
+  await mkdir(join(root, consent));
   const day = 86400000;
-  await bucket.purge(Date.now() + 29 * day);
-  const [name] = await readdir(folder);
-  assert.equal(await readFile(join(folder, name), "utf8"), "A B\n");
-  await bucket.purge(Date.now() + 30 * day + 1000);
-  assert.deepEqual(await readdir(folder), []);
+  for (const [id, age] of [["a", 28], ["b", 31]]) {
+    const path = join(root, consent, id.repeat(64) + ".txt");
+    await writeFile(path, "Hola\n");
+    const date = new Date(Date.now() - age * day);
+    await utimes(path, date, date);
+  }
+  assert.deepEqual(await importFiles(root, db), { imported: 1, expired: 1, duplicates: 0 });
+  assert.equal((await importFiles(root, db)).duplicates, 1);
+  assert.ok(rows.has("a".repeat(64)));
+  await db.purge(Date.now() + day);
+  assert.equal(rows.size, 1);
+  await db.purge(Date.now() + 2 * day);
+  assert.equal(rows.size, 0);
 });

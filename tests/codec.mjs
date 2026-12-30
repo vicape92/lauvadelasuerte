@@ -38,8 +38,8 @@ test("Normaliza controles y espacios", () =>
     decode(hash([1, 0, "", "", " Hola\u202e  mundo "])).message,
     "Hola mundo",
   ));
-test("Los tres fondos viajan en el enlace y se validan", () => {
-  for (const background of [0, 1, 2]) {
+test("Los siete fondos viajan en el enlace y se validan", () => {
+  for (const background of [0, 1, 2, 3, 4, 5, 6]) {
     const w = {
       background,
       material: 2,
@@ -49,6 +49,6 @@ test("Los tres fondos viajan en el enlace y se validan", () => {
     };
     assert.deepEqual(decode(encode(w)), w);
   }
-  for (const v of [-1, 3, "1", null])
+  for (const v of [-1, 7, "1", null])
     assert.throws(() => decode(hash([2, 0, "", "", "Hola", v])));
 });

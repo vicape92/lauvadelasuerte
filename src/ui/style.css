@@ -625,8 +625,8 @@ body.receiving main {
 body {
   position: relative;
 }
-body[data-theme="1"] #sky,
-body[data-theme="2"] #sky {
+body:is([data-theme="1"], [data-theme="3"]) #sky,
+body[data-dark="true"] #sky {
   display: none;
 }
 #options {
@@ -652,43 +652,44 @@ body[data-theme="2"] #sky {
   font-weight: 550;
 }
 #theme {
+  max-width: min(42vw, 170px);
   cursor: pointer;
   min-height: 42px;
   font-weight: 800;
   font-size: 13px;
   color: #332047;
 }
-body[data-theme="2"] :is(.brand, #intro, #hold, #hint) {
+body[data-dark="true"] :is(.brand, #intro, #hold, #hint) {
   color: #fffaf0;
 }
-body[data-theme="2"] .brand img {
+body[data-dark="true"] .brand img {
   filter: brightness(0) invert(1);
 }
-body[data-theme="2"] .circle {
+body[data-dark="true"] .circle {
   background: #ffffffec;
 }
-body[data-theme="1"] #hint {
+body:is([data-theme="1"], [data-theme="3"]) #hint {
   color: #5c4130;
 }
-body[data-theme="2"] #view {
+body[data-dark="true"] #view {
   transform: scale(0.76);
 }
-body[data-theme="1"] #view {
+body:is([data-theme="1"], [data-theme="3"]) #view {
   transform: scale(0.92);
 }
-body[data-theme="2"] #open {
+body[data-dark="true"] #open {
   height: 61%;
 }
 .revealed #result {
   background: #fffdff;
 }
-body[data-theme="2"] .theme {
+body[data-dark="true"] .theme {
   background: #fffaf0;
 }
-body[data-theme="2"] .sheet {
+body[data-dark="true"] .sheet {
   background: #fffdfffa;
 }
-body[data-theme="1"] #fruit:after {
+body:is([data-theme="1"], [data-theme="3"]) #fruit:after {
   background: radial-gradient(ellipse, #9763163d, transparent 70%);
 }
 @media (max-width: 800px) {
