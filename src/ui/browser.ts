@@ -1,10 +1,11 @@
-import { applyTable } from "./table";
+import { applyTable, darkTheme } from "./table";
 import { setupSocial } from "./social";
 import "./style.css";
 import { finishes } from "../materials/shell";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
+import type { BackdropController } from "../scene/backdropTypes";
 import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
 import { normalizeRevolutUrl } from "../domain/revolut";
 import {
@@ -20,7 +21,11 @@ interface Preview {
   charge(power: number): void;
   reset(): void;
 }
-export function mount(app: CapsuleActions, model?: Preview) {
+export function mount(
+  app: CapsuleActions,
+  model?: Preview,
+  backdrop?: BackdropController,
+) {
   const el = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById(id) as T;
   const message = el<HTMLTextAreaElement>("message"),
@@ -43,8 +48,48 @@ export function mount(app: CapsuleActions, model?: Preview) {
     welcome.returnValue = "";
   });
   let material = 0;
+  let currentTheme = 0;
+  let use3DBackdrop = Boolean(backdrop);
   const theme = el<HTMLSelectElement>("theme");
-  const setTable = applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+  const hintText = document.getElementById("hint-text");
+  let fallbackTable = use3DBackdrop
+    ? undefined
+    : applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+  const motionBtn = el<HTMLButtonElement>("motion");
+  if (backdrop) {
+    document.body.dataset.backdrop3d = "true";
+    motionBtn.hidden = false;
+    motionBtn.onclick = () => {
+      const nextPaused = !backdrop.isPaused();
+      backdrop.setPaused(nextPaused);
+      motionBtn
+        .querySelector("use")!
+        .setAttribute("href", nextPaused ? "#play" : "#pause");
+      const label = nextPaused ? "Reanudar animación 3D" : "Pausar animación 3D";
+      motionBtn.setAttribute("aria-label", label);
+      motionBtn.title = label;
+    };
+  }
+  function activate2DFallback() {
+    if (!use3DBackdrop) return;
+    use3DBackdrop = false;
+    delete document.body.dataset.backdrop3d;
+    motionBtn.hidden = true;
+    if (hintText) hintText.textContent = "Arrastra para girar";
+    fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+    fallbackTable(currentTheme);
+  }
+  function setTable(id: number) {
+    currentTheme = id;
+    document.body.dataset.dark = String(darkTheme(id));
+    document.body.dataset.theme = String(id);
+    if (use3DBackdrop && backdrop) {
+      backdrop.setTheme(id);
+      if (hintText) hintText.textContent = backdrop.getHint(id);
+    } else {
+      fallbackTable?.(id);
+    }
+  }
   theme.onchange = () => setTable(Number(theme.value));
   let timer = 0;
   function notify(s: string) {
@@ -52,17 +97,19 @@ export function mount(app: CapsuleActions, model?: Preview) {
     el("toast").textContent = s;
     timer = window.setTimeout(() => (el("toast").textContent = ""), 3500);
   }
-  for (let i = 0; i < 80; i++) {
-    const star = document.createElement(i < 12 ? "b" : "i");
-    const size = Math.random() * 3 + 1;
-    star.style.left = Math.random() * 98 + "%";
-    star.style.top = Math.random() * 98 + "%";
-    star.style.opacity = String(Math.random() * 0.6 + 0.32);
-    star.style.width = size + "px";
-    star.style.height = size + "px";
-    star.style.fontSize = size * 7 + "px";
-    if (i < 12) star.textContent = "✦";
-    el("sky").append(star);
+  if (!backdrop) {
+    for (let i = 0; i < 80; i++) {
+      const star = document.createElement(i < 12 ? "b" : "i");
+      const size = Math.random() * 3 + 1;
+      star.style.left = Math.random() * 98 + "%";
+      star.style.top = Math.random() * 98 + "%";
+      star.style.opacity = String(Math.random() * 0.6 + 0.32);
+      star.style.width = size + "px";
+      star.style.height = size + "px";
+      star.style.fontSize = size * 7 + "px";
+      if (i < 12) star.textContent = "✦";
+      el("sky").append(star);
+    }
   }
   if (!model) {
     notify("3D no disponible. Puedes seguir usando la versión sencilla.");
@@ -355,8 +402,14 @@ export function mount(app: CapsuleActions, model?: Preview) {
   const resetGesture = gesture(
     el("fruit"),
     open,
-    (x, y) => model?.drag(x, y),
-    (p) => model?.charge(p),
+    (x, y) => {
+      model?.drag(x, y);
+      backdrop?.setGrapeDrag(x, y);
+    },
+    (p) => {
+      model?.charge(p);
+      backdrop?.setCharge(p);
+    },
     () => {
       const received = app.reveal();
       if (!received) return;
@@ -389,6 +442,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
     resetPow();
     resetGesture();
     model?.reset();
+    backdrop?.setCharge(0);
     const result = await app.receive(location.hash);
     if (current !== navigation) return;
     const received = result.mode === "closed" ? result.wish : undefined;
@@ -429,4 +483,5 @@ export function mount(app: CapsuleActions, model?: Preview) {
   };
   window.addEventListener("hashchange", route);
   route();
+  return activate2DFallback;
 }
