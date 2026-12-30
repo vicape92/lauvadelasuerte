@@ -6,16 +6,19 @@ type Session =
 
 export function capsule(ports: CapsulePorts): CapsuleActions {
   let state: Session = { mode: "creator" };
+  let revision = 0;
   return {
-    create(draft) {
+    async create(draft) {
       const wish = validateWish(draft);
-      return ports.links.absolute(ports.codec.encode(wish));
+      return ports.links.absolute(await ports.codec.encode(wish));
     },
-    receive(hash) {
+    async receive(hash) {
+      const current = ++revision;
       state = { mode: "creator" };
       if (!hash) return { mode: "creator", invalid: false };
       try {
-        const wish = validateWish(ports.codec.decode(hash));
+        const wish = validateWish(await ports.codec.decode(hash));
+        if (revision !== current) return { mode: "creator", invalid: false };
         state = { mode: "closed", wish };
         return { mode: "closed", wish };
       } catch {

@@ -14,31 +14,70 @@ function parse(a: unknown): Wish {
     background: a[5],
   });
 }
-export function encode(w: Wish) {
-  const a = [1, w.material, w.from, w.to, w.message];
-  if (w.background !== undefined) {
-    a[0] = 2;
-    a.push(w.background);
-  }
-  parse(a);
-  const data = deflateSync(new TextEncoder().encode(JSON.stringify(a)));
-  return (
-    "#u=" +
-    btoa(String.fromCharCode(...data))
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replace(/=+$/, "")
-  );
+
+const prefix = "#u=3.";
+const context = new TextEncoder().encode(prefix);
+
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
-export function decode(hash: string): Wish {
-  if (!/^#u=[\w-]{1,3072}$/.test(hash)) throw Error("Enlace");
-  const data = Uint8Array.from(
-    atob(hash.slice(3).replaceAll("-", "+").replaceAll("_", "/")),
+
+function unpack(token: string) {
+  if (!/^[\w-]{1,3072}$/.test(token)) throw Error("Enlace");
+  const bytes = Uint8Array.from(
+    atob(token.replaceAll("-", "+").replaceAll("_", "/")),
     (c) => c.charCodeAt(0),
   );
+  if (base64url(bytes) !== token) throw Error("Formato");
+  return bytes;
+}
+
+async function linkKey(bytes: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [usage]);
+}
+
+export async function encode(input: Wish) {
+  const w = validateWish(input);
+  const fields = [1, w.material, w.from, w.to, w.message];
+  if (w.background !== undefined) {
+    fields[0] = 2;
+    fields.push(w.background);
+  }
+  const raw = new TextEncoder().encode(JSON.stringify(fields));
+  if (raw.length >= 2048) throw Error("Límite");
+  // El enlace completo da acceso. La clave nunca se reutiliza para otra uva.
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: context },
+    await linkKey(key, "encrypt"),
+    new Uint8Array(deflateSync(raw)),
+  );
+  const packet = new Uint8Array(44 + sealed.byteLength);
+  packet.set(key);
+  packet.set(iv, 32);
+  packet.set(new Uint8Array(sealed), 44);
+  return prefix + base64url(packet);
+}
+
+export async function decode(hash: string): Promise<Wish> {
+  let data: Uint8Array;
+  if (hash.startsWith(prefix)) {
+    const packet = unpack(hash.slice(prefix.length));
+    if (packet.length <= 44 + 16) throw Error("Enlace incompleto");
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: packet.subarray(32, 44), additionalData: context },
+      await linkKey(packet.subarray(0, 32), "decrypt"),
+      packet.subarray(44),
+    );
+    data = new Uint8Array(plain);
+  } else {
+    // Solo lectura de las versiones anteriores, sin cifrar.
+    if (!hash.startsWith("#u=")) throw Error("Enlace");
+    data = unpack(hash.slice(3));
+  }
   const raw = inflateSync(data, { out: new Uint8Array(2048) });
   if (raw.length >= 2048) throw Error("Límite");
-  return parse(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)),
-  );
+  return parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)));
 }
