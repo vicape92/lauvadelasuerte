@@ -6,16 +6,15 @@ Crea una uva 3D con un mensaje de Año Nuevo y comparte el enlace sin cuentas. Q
 
 ## Arcane y Caddy existente
 
-El proyecto Compose contiene un único servicio. Node sirve la web y la API desde el mismo puerto interno. Caddy termina HTTPS y se comunica con la aplicación por una red Docker externa. No hay puertos publicados en el host.
+El proyecto Compose contiene un único servicio. Node sirve la web y la API. Docker publica el puerto únicamente en `127.0.0.1:8787` del VPS para Caddy en modo host.
 
-1. En Arcane consulta la red Docker de Caddy. Debe ser una red definida por el usuario con resolución DNS entre contenedores. También puedes verla con `docker inspect --format '{{json .NetworkSettings.Networks}}' caddy` sustituyendo el nombre del contenedor si procede.
+1. Comprueba que `docker inspect --format "{{.HostConfig.NetworkMode}}" caddy` devuelve `host`. Sustituye el nombre del contenedor si procede. Con una red bridge, 127.0.0.1 apunta al propio contenedor de Caddy.
 2. En Arcane crea un proyecto desde Git con `https://github.com/vicape92/lauvadelasuerte.git`, la rama que contiene estos cambios y `compose.yaml` en la raíz. El contexto de construcción debe incluir el repositorio completo. Si usas un proyecto local, clona primero el repositorio en el directorio del proyecto.
 3. Configura las variables del proyecto y ejecuta la construcción y el despliegue. Para nuevas versiones, vuelve a construir la imagen. Cambiar solo estas variables requiere recrear el contenedor.
 
 | Variable | Valor predeterminado | Uso |
 | --- | --- | --- |
-| CADDY_NETWORK | caddy | Nombre exacto de la red externa de Caddy |
-| SITE_ORIGIN | https://lauvadelasuerte.es | Origen HTTPS canónico sin barra final para validar POST y DELETE |
+| SITE_ORIGIN | https://lauvadelasuerte.victorcastro.es | Origen HTTPS canónico sin barra final para validar POST y DELETE |
 | RANKING_ENABLED | false | Activa con true el formulario y la escritura tras verificar privacidad, copias y protección contra abuso |
 | VITE_BUYMEACOFFEE_URL | vacío | Enlace público de apoyo opcional |
 
@@ -23,10 +22,9 @@ En Docker, RANKING_ENABLED controla la web y la API en tiempo de ejecución. VIT
 
 ### Primera publicación de pruebas
 
-En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcastro.es` con la IPv4 del VPS. Publica AAAA solo si el VPS sirve también por IPv6. En Arcane usa un proyecto independiente llamado `lauva-pruebas` para separar el volumen de pruebas. Ajusta la red al nombre real de la que usa Caddy.
+En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcastro.es` con la IPv4 del VPS. Publica AAAA solo si el VPS sirve también por IPv6. En Arcane usa un proyecto independiente llamado `lauva-pruebas` para separar el volumen de pruebas.
 
 ```dotenv
-CADDY_NETWORK=caddy
 SITE_ORIGIN=https://lauvadelasuerte.victorcastro.es
 RANKING_ENABLED=false
 VITE_BUYMEACOFFEE_URL=
@@ -38,20 +36,22 @@ Para esta primera publicación basta con este bloque en el Caddyfile existente:
 lauvadelasuerte.victorcastro.es {
     header X-Robots-Tag "noindex, nofollow"
     encode zstd gzip
-    reverse_proxy lauvadelasuerte:8787
+    reverse_proxy 127.0.0.1:8787
 }
 ```
 
-Comprueba `curl -I https://lauvadelasuerte.victorcastro.es/healthz` (204). La cabecera solicita que los buscadores omitan la web, pero cualquiera puede visitarla. Los enlaces creados aquí conservan el subdominio de pruebas. Para pasar a producción detén primero el proyecto de pruebas y crea el definitivo con su propio volumen. Dos servicios llamados lauvadelasuerte en la misma red podrían recibir tráfico indistintamente.
+Comprueba `curl -I https://lauvadelasuerte.victorcastro.es/healthz` (204). La cabecera solicita que los buscadores omitan la web, pero cualquiera puede visitarla. Los enlaces creados aquí conservan el subdominio de pruebas. Para pasar a producción detén primero el proyecto de pruebas y crea el definitivo con su propio volumen. Ambos proyectos usan el mismo puerto local.
 
 ### Dominio de producción
+
+En Arcane configura explícitamente `SITE_ORIGIN=https://lauvadelasuerte.es` y recrea el contenedor. Sin esa variable, Compose usa el subdominio de pruebas.
 
 Añade al Caddyfile existente, o integra las directivas si ya hay un bloque para el dominio:
 
 ```caddyfile
 lauvadelasuerte.es {
     encode zstd gzip
-    reverse_proxy lauvadelasuerte:8787
+    reverse_proxy 127.0.0.1:8787
 }
 ```
 
@@ -63,7 +63,7 @@ www.lauvadelasuerte.es {
 }
 ```
 
-Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl -I https://lauvadelasuerte.es/healthz` (204) y `curl -I https://lauvadelasuerte.es/privacidad.html` (200). Si Caddy responde 502, verifica la red común y el nombre del servicio. No uses localhost como destino desde el contenedor de Caddy. Evita registrar cabeceras privadas y cuerpos en el proxy. Aplica límites de frecuencia en el perímetro antes de abrir el ranking.
+Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl -I https://lauvadelasuerte.es/healthz` (204) y `curl -I https://lauvadelasuerte.es/privacidad.html` (200). Si Caddy responde 502, comprueba el modo host de Caddy y ejecuta `curl -I http://127.0.0.1:8787/healthz` desde el VPS. Evita registrar cabeceras privadas y cuerpos en el proxy. Aplica límites de frecuencia en el perímetro antes de abrir el ranking.
 
 La imagen final usa Google Distroless Node.js 24 nonroot, UID/GID 65532, sin shell y con sistema de archivos de solo lectura. Las imágenes base están fijadas por digest. Actualiza periódicamente esos digest y reconstruye para incorporar parches. La compilación usa npm y ejecuta las pruebas en una etapa independiente.
 
