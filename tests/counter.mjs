@@ -258,4 +258,133 @@ test("loadSite inyecta data-counter-base validado y la migración endurece uvas_
   assert.match(sql, /revoke all on public\.uvas_stats from public, anon, authenticated, service_role/i);
   assert.match(sql, /create or replace function public\.increment_uvas_count\(\)/i);
   assert.match(sql, /grant execute on function public\.increment_uvas_count\(\) to service_role/i);
+
+  const batchSql = readFileSync(
+    resolve("supabase/migrations/20261230180000_uvas_stats_batch.sql"),
+    "utf8",
+  );
+  assert.match(batchSql, /create or replace function public\.increment_uvas_count_by\(p_delta integer\)/i);
+  assert.match(batchSql, /p_delta < 1 or p_delta > 10000/i);
+  assert.match(batchSql, /set search_path = public/i);
+  assert.match(
+    batchSql,
+    /revoke all on function public\.increment_uvas_count_by\(integer\) from public, anon, authenticated, service_role/i,
+  );
+  assert.match(
+    batchSql,
+    /grant execute on function public\.increment_uvas_count_by\(integer\) to service_role/i,
+  );
+});
+
+test("counterStorage.incrementBy agrupa en un único RPC y degrada con seguridad si la RPC no existe", async () => {
+  let dbTotal = 100;
+  const calls = [];
+  const store = counterStorage(
+    {
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SECRET_KEY: "sb_secret_test",
+    },
+    async (url, options) => {
+      calls.push({ path: url.pathname, body: options.body });
+      if (url.pathname === "/rest/v1/rpc/increment_uvas_count_by") {
+        const { p_delta } = JSON.parse(options.body);
+        dbTotal += p_delta;
+        return Response.json(dbTotal);
+      }
+      return new Response(null, { status: 404 });
+    },
+  );
+
+  assert.equal(await store.incrementBy(25), 125);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, "/rest/v1/rpc/increment_uvas_count_by");
+  await assert.rejects(() => store.incrementBy(0));
+  await assert.rejects(() => store.incrementBy(10001));
+
+  // Fallback automático si Supabase devuelve 404 porque la migración batch aún no se ha aplicado.
+  let fallbackTotal = 50;
+  let singleCalls = 0;
+  const fallbackStore = counterStorage(
+    {
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SECRET_KEY: "sb_secret_test",
+    },
+    async (url) => {
+      if (url.pathname === "/rest/v1/rpc/increment_uvas_count_by") {
+        return new Response(null, { status: 404 });
+      }
+      if (url.pathname === "/rest/v1/rpc/increment_uvas_count") {
+        singleCalls += 1;
+        fallbackTotal += 1;
+        return Response.json(fallbackTotal);
+      }
+      return new Response(null, { status: 404 });
+    },
+  );
+  assert.equal(await fallbackStore.incrementBy(3), 53);
+  assert.equal(singleCalls, 3);
+});
+
+test("/api/uvas en modo lotes agrupa ráfagas, mantiene monotonicidad y reintenta tras fallo de DB", async () => {
+  let dbReal = 200;
+  let batchCalls = [];
+  let failNextFlush = false;
+  const counter = {
+    async get() {
+      return dbReal;
+    },
+    async incrementBy(delta) {
+      batchCalls.push(delta);
+      if (failNextFlush) {
+        failNextFlush = false;
+        throw Error("Supabase transient error");
+      }
+      dbReal += delta;
+      return dbReal;
+    },
+  };
+  const security = createSecurityContext({
+    RATE_LIMIT_COUNTER_POST_10M: "100",
+    RATE_LIMIT_COUNTER_POST_24H: "100",
+    RATE_LIMIT_COUNTER_POST_GLOBAL_1M: "1000",
+  });
+  const env = { COUNTER: counter, SECURITY: security, GRAPE_COUNTER_BASE: "1000" };
+  const handler = createCounterHandler({ flushIntervalMs: 5000, maxBatchSize: 50 });
+
+  for (let i = 1; i <= 5; i++) {
+    const res = await handler({
+      request: new Request(origin + "/api/uvas", {
+        method: "POST",
+        headers: { Origin: origin, "X-Grape-Created": "1" },
+      }),
+      env,
+      ipKey: "ip-" + i,
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { count: 1200 + i });
+  }
+  assert.equal(batchCalls.length, 0);
+  assert.equal(handler.pendingCount(), 5);
+
+  // GET refleja inmediatamente los incrementos pendientes antes del volcado.
+  const gBefore = await handler({
+    request: new Request(origin + "/api/uvas", { method: "GET" }),
+    env,
+    ipKey: "ip-read",
+  });
+  assert.equal(gBefore.status, 200);
+  assert.equal(gBefore.headers.get("Cache-Control"), "private, max-age=5");
+  assert.deepEqual(await gBefore.json(), { count: 1205 });
+
+  // Si falla un volcado, conserva el delta pendiente sin perder uvas.
+  failNextFlush = true;
+  await handler.flush(counter);
+  assert.equal(dbReal, 200);
+  assert.equal(handler.pendingCount(), 5);
+
+  // En el siguiente volcado se consolidan las 5 uvas en una sola llamada a Supabase.
+  await handler.flush(counter);
+  assert.equal(dbReal, 205);
+  assert.equal(handler.pendingCount(), 0);
+  assert.deepEqual(batchCalls, [5, 5]);
 });

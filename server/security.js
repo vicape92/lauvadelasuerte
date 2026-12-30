@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 const DEFAULT_TRUSTED_PROXIES = ["127.0.0.1", "::1"];
 const CHALLENGE_VERSION = "v1";
@@ -69,12 +69,48 @@ export function parseTrustedProxies(raw) {
   const items = raw
     ? String(raw).split(",").map((s) => s.trim()).filter(Boolean)
     : DEFAULT_TRUSTED_PROXIES;
-  const set = new Set();
+  const exact = new Set();
+  const blockList = new BlockList();
+  let cidrCount = 0;
+
   for (const item of items) {
+    const slash = item.indexOf("/");
+    if (slash !== -1) {
+      const addrPart = item.slice(0, slash).trim();
+      const prefixRaw = item.slice(slash + 1).trim();
+      if (!/^\d{1,3}$/.test(prefixRaw)) continue;
+      const prefix = Number(prefixRaw);
+      const normalized = normalizeIp(addrPart);
+      if (!normalized) continue;
+      const family = isIP(normalized);
+      // Rechaza máscaras demasiado amplias (como /0) que permitirían suplantar X-Forwarded-For desde Internet.
+      if (family === 4 && prefix >= 8 && prefix <= 32) {
+        blockList.addSubnet(normalized, prefix, "ipv4");
+        cidrCount++;
+      } else if (family === 6 && prefix >= 16 && prefix <= 128) {
+        blockList.addSubnet(normalized, prefix, "ipv6");
+        cidrCount++;
+      }
+      continue;
+    }
     const normalized = normalizeIp(item);
-    if (normalized) set.add(normalized);
+    if (normalized) exact.add(normalized);
   }
-  return set;
+
+  return {
+    has(ip) {
+      if (typeof ip !== "string") return false;
+      if (exact.has(ip)) return true;
+      if (cidrCount === 0) return false;
+      const family = isIP(ip);
+      if (family === 4) return blockList.check(ip, "ipv4");
+      if (family === 6) return blockList.check(ip, "ipv6");
+      return false;
+    },
+    get size() {
+      return exact.size + cidrCount;
+    },
+  };
 }
 
 export function extractClientIp(
@@ -459,6 +495,12 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
   const powDifficulty = parsePositiveInt(env.POW_DIFFICULTY, 16, { min: 8, max: 24 });
   const powTtlSeconds = parsePositiveInt(env.POW_TTL_SECONDS, 120, { min: 30, max: 600 });
 
+  const postGlobalMax = parsePositiveInt(env.RATE_LIMIT_POST_GLOBAL_1M, 1500, {
+    min: 1,
+    max: 100000,
+  });
+  const postGlobalSurge = Math.max(20, Math.floor(postGlobalMax * 0.5));
+
   const limiters = {
     postShort: createRateLimiter({
       windowMs: 10 * 60 * 1000,
@@ -472,7 +514,7 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
     }),
     postGlobal: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_POST_GLOBAL_1M, 60, { min: 1, max: 100000 }),
+      max: postGlobalMax,
       maxBuckets: 4,
       now,
     }),
@@ -483,7 +525,7 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
     }),
     deleteGlobal: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_DELETE_GLOBAL_1M, 120, { min: 1, max: 100000 }),
+      max: parsePositiveInt(env.RATE_LIMIT_DELETE_GLOBAL_1M, 600, { min: 1, max: 100000 }),
       maxBuckets: 4,
       now,
     }),
@@ -494,18 +536,18 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
     }),
     challengeGlobal: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_CHALLENGE_GLOBAL_1M, 180, { min: 1, max: 100000 }),
+      max: parsePositiveInt(env.RATE_LIMIT_CHALLENGE_GLOBAL_1M, 3000, { min: 1, max: 100000 }),
       maxBuckets: 4,
       now,
     }),
     staticIp: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_STATIC_1M, 180, { min: 10, max: 10000 }),
+      max: parsePositiveInt(env.RATE_LIMIT_STATIC_1M, 600, { min: 10, max: 10000 }),
       now,
     }),
     counterReadIp: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_GET_1M, 60, { min: 5, max: 10000 }),
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_GET_1M, 120, { min: 5, max: 10000 }),
       now,
     }),
     counterWriteIp: createRateLimiter({
@@ -520,7 +562,7 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
     }),
     counterWriteGlobal: createRateLimiter({
       windowMs: 60 * 1000,
-      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_GLOBAL_1M, 120, { min: 1, max: 100000 }),
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_GLOBAL_1M, 3000, { min: 1, max: 100000 }),
       maxBuckets: 4,
       now,
     }),
@@ -552,7 +594,7 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
     const recentIp = Math.floor(limiters.postShort.peek(ipKey));
     const recentGlobal = limiters.postGlobal.peek("global");
     let extra = Math.min(4, recentIp * 2);
-    if (recentGlobal >= 20) extra += 2;
+    if (recentGlobal >= postGlobalSurge) extra += 2;
     return extra;
   }
 

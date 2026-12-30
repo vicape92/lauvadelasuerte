@@ -11,6 +11,7 @@ import {
   createSecurityContext,
   extractClientIp,
   normalizeIp,
+  parseTrustedProxies,
 } from "../server/security.js";
 import { onRequest } from "../server/deseos.js";
 import { storage } from "../server/storage.js";
@@ -443,4 +444,74 @@ test("Cabeceras de seguridad y static.js aplican CSP estricto sin unsafe-inline 
 
   const traversalRes = capture({ method: "GET", url: "/../server/index.js" });
   assert.equal(traversalRes.status, 400);
+
+  // ETag y 304 Not Modified mantienen las cabeceras de seguridad y ahorran ancho de banda.
+  assert.ok(indexRes.headers.ETag);
+  const notModified = capture({
+    method: "GET",
+    url: "/",
+    headers: { "if-none-match": `W/${indexRes.headers.ETag}` },
+  });
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.body, "");
+  assert.equal(notModified.headers["X-Frame-Options"], "DENY");
+  assert.equal(notModified.headers.ETag, indexRes.headers.ETag);
+});
+
+test("TRUSTED_PROXIES admite CIDR de puente Docker y rechaza máscaras demasiado amplias (/0)", () => {
+  const trusted = parseTrustedProxies("127.0.0.1, ::1, 172.16.0.0/12, 0.0.0.0/0, ::/0, 10.0.0.0/4");
+  // Gateway de Docker bridge (IPv4 e IPv4-mapped IPv6) se confía para leer X-Forwarded-For.
+  assert.equal(
+    extractClientIp(
+      { remoteAddress: "::ffff:172.18.0.1", forwardedFor: "198.51.100.77" },
+      { trustedProxies: trusted, trustedProxyHops: 1 },
+    ),
+    "198.51.100.77",
+  );
+  // IP pública directa no se confía aunque se haya intentado inyectar 0.0.0.0/0.
+  assert.equal(
+    extractClientIp(
+      { remoteAddress: "203.0.113.5", forwardedFor: "198.51.100.99" },
+      { trustedProxies: trusted, trustedProxyHops: 1 },
+    ),
+    "203.0.113.5",
+  );
+});
+
+test("Storage aplica bulkhead de concurrencia máxima hacia Supabase", async () => {
+  const pending = [];
+  const db = storage(
+    {
+      SUPABASE_URL: "https://example.org",
+      SUPABASE_SECRET_KEY: "sb_secret_test",
+      WISH_KEY: "22".repeat(32),
+      SUPABASE_MAX_CONCURRENT: "2",
+    },
+    () =>
+      new Promise((resolve) => {
+        pending.push(() => resolve(new Response(null, { status: 204 })));
+      }),
+  );
+
+  const p1 = db.put("a".repeat(64), "Uno");
+  const p2 = db.put("b".repeat(64), "Dos");
+  // Tercera petición concurrente falla rápido sin acumular sockets en RAM.
+  await assert.rejects(() => db.put("c".repeat(64), "Tres"), /saturado/i);
+
+  for (const finish of pending) finish();
+  assert.equal(await p1, true);
+  assert.equal(await p2, true);
+});
+
+test("adaptiveExtraDifficulty escala el umbral global proporcionalmente al cupo global", () => {
+  const sec = createSecurityContext({
+    RATE_LIMIT_POST_GLOBAL_1M: "100",
+    RATE_LIMIT_POST_10M: "5",
+  });
+  // Con 25 envíos globales (<50% del cupo de 100), un usuario nuevo no recibe penalización global.
+  for (let i = 0; i < 25; i++) sec.limiters.postGlobal.consume("global");
+  assert.equal(sec.adaptiveExtraDifficulty("fresh-ip"), 0);
+  // Al superar el 50% (50 envíos/min), se activa el endurecimiento global (+2 bits).
+  for (let i = 0; i < 25; i++) sec.limiters.postGlobal.consume("global");
+  assert.equal(sec.adaptiveExtraDifficulty("fresh-ip"), 2);
 });
