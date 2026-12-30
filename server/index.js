@@ -3,11 +3,12 @@ import { createServer } from "node:http";
 import { onRequest } from "./deseos.js";
 import { storage } from "./storage.js";
 
-const origin = process.env.SITE_ORIGIN || "https://lauvadelasuerte.es";
+const origin = new URL(process.env.SITE_ORIGIN || "https://lauvadelasuerte.es").origin;
+if (!/^https?:/.test(origin)) throw Error("SITE_ORIGIN requiere HTTP o HTTPS");
 const DESEOS = await storage(process.env.WISH_DIR || "/var/lib/lauva");
 const env = { DESEOS, RANKING_ENABLED: process.env.RANKING_ENABLED };
 const site = process.env.STATIC_DIR
-  ? await loadSite(process.env.STATIC_DIR, env.RANKING_ENABLED, process.env.BUYMEACOFFEE_URL)
+  ? await loadSite(process.env.STATIC_DIR, env.RANKING_ENABLED, process.env.BUYMEACOFFEE_URL, origin)
   : undefined;
 async function cleanup() {
   await DESEOS.purge();

@@ -12,7 +12,7 @@ const types = {
 };
 
 // La aplicación compilada ocupa alrededor de 1 MB. Solo se exponen sus archivos.
-export async function loadSite(dir, ranking, coffee) {
+export async function loadSite(dir, ranking, coffee, origin) {
   const files = new Map();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -24,7 +24,9 @@ export async function loadSite(dir, ranking, coffee) {
     if (url === "/index.html") {
       const config = 'data-ranking="' + (ranking === "true") +
         '" data-coffee="' + encodeURIComponent(coffee || "") + '"';
-      data = Buffer.from(data.toString().replace("<html ", "<html " + config + " "));
+      data = Buffer.from(data.toString()
+        .replaceAll("https://lauvadelasuerte.es/", origin + "/")
+        .replace("<html ", "<html " + config + " "));
     }
     files.set(url, { data, type });
   }

@@ -21,6 +21,31 @@ El proyecto Compose contiene un único servicio. Node sirve la web y la API desd
 
 En Docker, RANKING_ENABLED controla la web y la API en tiempo de ejecución. VITE_RANKING_ENABLED solo se usa con Vite fuera de Docker. El cierre de la convocatoria mantiene la purga y la retirada.
 
+### Primera publicación de pruebas
+
+En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcastro.es` con la IPv4 del VPS. Publica AAAA solo si el VPS sirve también por IPv6. En Arcane usa un proyecto independiente llamado `lauva-pruebas` para separar el volumen de pruebas. Ajusta la red al nombre real de la que usa Caddy.
+
+```dotenv
+CADDY_NETWORK=caddy
+SITE_ORIGIN=https://lauvadelasuerte.victorcastro.es
+RANKING_ENABLED=false
+VITE_BUYMEACOFFEE_URL=
+```
+
+Para esta primera publicación basta con este bloque en el Caddyfile existente:
+
+```caddyfile
+lauvadelasuerte.victorcastro.es {
+    header X-Robots-Tag "noindex, nofollow"
+    encode zstd gzip
+    reverse_proxy lauvadelasuerte:8787
+}
+```
+
+Comprueba `curl -I https://lauvadelasuerte.victorcastro.es/healthz` (204). La cabecera solicita que los buscadores omitan la web, pero cualquiera puede visitarla. Los enlaces creados aquí conservan el subdominio de pruebas. Para pasar a producción detén primero el proyecto de pruebas y crea el definitivo con su propio volumen. Dos servicios llamados lauvadelasuerte en la misma red podrían recibir tráfico indistintamente.
+
+### Dominio de producción
+
 Añade al Caddyfile existente, o integra las directivas si ya hay un bloque para el dominio:
 
 ```caddyfile

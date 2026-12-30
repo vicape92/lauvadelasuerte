@@ -66,7 +66,7 @@ export async function makeCard(w: Wish, capture?: Capture) {
   if (w.from) c.fillText("De " + w.from, 540, 1660, 930);
   c.fillStyle = dark ? "#e6d9fc" : "#795997";
   c.font = '36px "Manrope Variable", sans-serif';
-  c.fillText("lauvadelasuerte.es", 540, 1825);
+  c.fillText(location.hostname, 540, 1825, 930);
   return new Promise<File>((resolve, reject) =>
     canvas.toBlob((blob) =>
       blob
