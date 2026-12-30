@@ -14,6 +14,10 @@ Aplicación web interactiva para crear una uva 3D con un mensaje de Año Nuevo y
 - **Enlace cifrado en el dispositivo**: el mensaje viaja cifrado en el propio enlace sin necesidad de crear una cuenta.
 - **Accesibilidad y rendimiento adaptativo**: soporte de teclado y lectores de pantalla, respeto a la preferencia de movimiento reducido, control para pausar o reanudar la animación 3D y ajuste automático de calidad gráfica para funcionar con fluidez en smartphones básicos.
 
+## El experimento del 5 de enero de 2027
+
+De forma totalmente opcional y anónima (sin guardar remitente ni destinatario), quienes creen una uva desde España pueden sumar su deseo a un proyecto colectivo de análisis de datos. Los mensajes recopilados se normalizan y clasifican por temáticas mediante un modelo de IA con **Zero Data Retention** (sin retención ni entrenamiento con los datos) para construir una fotografía del pensamiento colectivo y publicar el **5 de enero de 2027** el **Top 10 de los deseos** que más enviamos a nuestros seres queridos, amigos y familiares.
+
 ## Desarrollo local
 
 Requisitos: Node.js y npm.

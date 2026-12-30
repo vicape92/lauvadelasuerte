@@ -15,6 +15,11 @@ import {
 } from "../domain/counter";
 import { requestAndSolveChallenge, type SolvedPow } from "../adapters/pow";
 import { createWelcomeTracker, enableLightDismissFallback } from "./welcome";
+import {
+  canUseNativeShare,
+  invokeNativeShare,
+  isCreatorFormDirty,
+} from "./creatorForm";
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
@@ -54,10 +59,12 @@ export function mount(
     welcomeTracker.markSeen();
     welcome.returnValue = "";
   });
-  let material = 0;
+  const defaultMaterial = 0;
+  let material = defaultMaterial;
   let currentTheme = 0;
   let use3DBackdrop = Boolean(backdrop);
   const theme = el<HTMLSelectElement>("theme");
+  const defaultTheme = Number(theme.value);
   const hintText = document.getElementById("hint-text");
   let fallbackTable = use3DBackdrop
     ? undefined
@@ -97,7 +104,11 @@ export function mount(
       fallbackTable?.(id);
     }
   }
-  theme.onchange = () => setTable(Number(theme.value));
+  let onThemeSync: (() => void) | undefined;
+  theme.onchange = () => {
+    setTable(Number(theme.value));
+    onThemeSync?.();
+  };
   let timer = 0;
   function notify(s: string) {
     clearTimeout(timer);
@@ -208,15 +219,10 @@ export function mount(
     el("choices").append(b);
     return b;
   });
-  function update() {
-    const count = Array.from(message.value).length;
-    message.setCustomValidity(count > MESSAGE_LIMIT ? "Máximo 400 caracteres." : "");
-    el("count").textContent = count + "/" + MESSAGE_LIMIT;
-    buttons.forEach((b, i) =>
-      b.setAttribute("aria-pressed", String(i === material)),
-    );
-    model?.set(material, clean(message.value));
-  }
+  const creator = el<HTMLFormElement>("creator");
+  const clearFormBtn = el<HTMLButtonElement>("clear-form");
+  const nativeShareBtn = el<HTMLButtonElement>("native-share");
+  const createAnotherBtn = el<HTMLButtonElement>("create-another");
   const participate = el<HTMLInputElement>("participate");
   const honeypot = el<HTMLInputElement>("website");
   const enabled = (config.ranking ?? import.meta.env.VITE_RANKING_ENABLED) === "true";
@@ -234,15 +240,61 @@ export function mount(
     powController = new AbortController();
     pendingPow = requestAndSolveChallenge(powController.signal);
   }
+  function syncClearButton() {
+    clearFormBtn.disabled = !isCreatorFormDirty(
+      {
+        message: message.value,
+        to: to.value,
+        from: from.value,
+        material,
+        theme: Number(theme.value),
+        participate: participate.checked,
+      },
+      { material: defaultMaterial, theme: defaultTheme },
+    );
+  }
+  onThemeSync = syncClearButton;
+  function update() {
+    const count = Array.from(message.value).length;
+    message.setCustomValidity(count > MESSAGE_LIMIT ? "Máximo 400 caracteres." : "");
+    el("count").textContent = count + "/" + MESSAGE_LIMIT;
+    buttons.forEach((b, i) =>
+      b.setAttribute("aria-pressed", String(i === material)),
+    );
+    model?.set(material, clean(message.value));
+    syncClearButton();
+  }
+  function resetCreator(options: { focusMessage?: boolean; announce?: boolean } = {}) {
+    message.value = "";
+    to.value = "";
+    from.value = "";
+    participate.checked = false;
+    if (honeypot) honeypot.value = "";
+    resetPow();
+    material = defaultMaterial;
+    theme.value = String(defaultTheme);
+    setTable(defaultTheme);
+    model?.reset();
+    update();
+    if (options.focusMessage) message.focus();
+    if (options.announce) notify("Formulario vaciado.");
+  }
+  creator.addEventListener("reset", (e) => {
+    e.preventDefault();
+    resetCreator({ focusMessage: true, announce: true });
+  });
   participate.onchange = () => {
     if (participate.checked) prefetchPow();
     else resetPow();
+    syncClearButton();
   };
   message.oninput = () => {
     participate.checked = false;
     resetPow();
     update();
   };
+  to.oninput = syncClearButton;
+  from.oninput = syncClearButton;
   const ideas = [
     "Que en 2027 nos sobren las sobremesas y nos falten las despedidas.",
     "Que por fin hagamos ese viaje del que tanto hablamos.",
@@ -260,7 +312,7 @@ export function mount(
   };
   let navigation = 0;
   let creating = false;
-  el<HTMLFormElement>("creator").onsubmit = async (e) => {
+  creator.onsubmit = async (e) => {
     e.preventDefault();
     if (creating) return;
     const current = navigation;
@@ -324,6 +376,7 @@ export function mount(
     receipt.hidden = true;
     if (consent && participate.checked) {
       participate.checked = false;
+      syncClearButton();
       const powTask = pendingPow;
       pendingPow = undefined;
       powController = undefined;
@@ -334,7 +387,7 @@ export function mount(
       const status = el("receipt-status");
       status.textContent = "Enviando tu aportación…";
       receipt.hidden = false;
-      // No esperar a la red ni a la prueba de trabajo para conservar la activación de Web Share.
+      // No bloquear la apertura del diálogo mientras se resuelve la prueba de trabajo o la red.
       void (async () => {
         try {
           let pow = powTask ? await powTask : await requestAndSolveChallenge();
@@ -380,17 +433,8 @@ export function mount(
       });
     }
     setupSocial(el("sendSocial"), link.value);
+    nativeShareBtn.hidden = !canUseNativeShare(navigator);
     share.showModal();
-    if (navigator.share)
-      try {
-        await navigator.share({
-          title: "La Uva de la Suerte",
-          text: "Te envío una uva de la suerte 🍇 Abre tu mensaje para 2027",
-          url: link.value,
-        });
-      } catch {
-        /* Se mantienen las opciones manuales. */
-      }
   };
   el("copy").onclick = async () => {
     try {
@@ -401,10 +445,21 @@ export function mount(
       el("copy").textContent = "Seleccionado · Copia el texto";
     }
   };
+  nativeShareBtn.onclick = async () => {
+    const outcome = await invokeNativeShare(link.value, navigator);
+    if (outcome === "error") {
+      notify("No se pudo abrir el menú de compartir. Puedes copiar el enlace.");
+    }
+  };
   el("preview").onclick = () => {
     share.close();
     history.pushState(null, "", link.value);
     route();
+  };
+  createAnotherBtn.onclick = () => {
+    share.close();
+    resetCreator({ focusMessage: true });
+    notify("Formulario listo para una nueva uva.");
   };
   const cardBtn = el<HTMLButtonElement>("card");
   const cardGalleryBtn = el<HTMLButtonElement>("card-gallery");

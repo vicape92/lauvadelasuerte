@@ -83,6 +83,15 @@
           <circle cx="12" cy="12" r="4.25" />
           <circle cx="17.5" cy="6.5" r=".45" />
         </symbol>
+        <symbol id="reset" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" />
+        </symbol>
+        <symbol id="share-icon" viewBox="0 0 24 24">
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <path d="M8.6 13.5 15.4 17.5M15.4 6.5 8.6 10.5" />
+        </symbol>
       </defs>
     </svg>
     <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -149,11 +158,22 @@
           <strong id="grape-count">0</strong>
           <span id="grape-count-label">uvas creadas</span>
         </p>
-        <h1>Crea tu uva<span> ✦</span></h1>
+        <div class="creator-head">
+          <h1>Crea tu uva<span> ✦</span></h1>
+          <button
+            type="reset"
+            id="clear-form"
+            class="clear-form"
+            disabled
+            title="Vaciar formulario y empezar de cero"
+          >
+            <svg aria-hidden="true"><use href="#reset" /></svg><span>Vaciar</span>
+          </button>
+        </div>
         <div class="flex items-center justify-between">
           <label for="message">Tu mensaje para 2027</label
           ><button class="idea flex items-center gap-1" type="button" id="idea">
-            <svg><use href="#spark" /></svg>Dame una idea
+            <svg aria-hidden="true"><use href="#spark" /></svg>Dame una idea
           </button>
         </div>
         <div class="relative">
@@ -188,12 +208,18 @@
         <p class="text-sm">Tu mensaje y los nombres se cifran en tu dispositivo. Quien tenga el enlace completo podrá leerlos.
           <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad y aviso legal</a>
         </p>
-        <div id="ranking" hidden>
+        <div id="ranking" class="ranking-card" hidden>
+          <div class="ranking-intro">
+            <span class="ranking-badge">✦ 5 de enero de 2027 · Top 10 de España</span>
+            <p class="ranking-lead">
+              <strong>¿Qué deseamos más a quienes queremos?</strong> Un proyecto colectivo y anónimo de análisis de datos: normalizamos los mensajes con IA sin retención de datos (<span lang="en">Zero Data Retention</span>) para extraer los 10 grandes deseos de 2027.
+            </p>
+          </div>
           <label class="ranking-choice">
             <input id="participate" type="checkbox" autocomplete="off" />
-            <span>Tengo al menos 14 años y participo desde España. Autorizo al titular de La Uva de la Suerte a guardar mi mensaje cifrado hasta 30 días para elaborar el ranking. Solo se publicarán los 10 temas más frecuentes.</span>
+            <span>Tengo al menos 14 años y participo desde España. Autorizo al titular de La Uva de la Suerte a guardar mi mensaje cifrado hasta 30 días y analizarlo con IA sin retención de datos para elaborar el ranking. Solo se publicarán los 10 temas más frecuentes el 5 de enero de 2027.</span>
           </label>
-          <p class="text-sm">Participar es opcional. Si marcas la casilla, el mensaje se envía al crear el enlace, aunque luego canceles el envío de la uva. Puedes retirarlo con tu código privado.
+          <p class="ranking-footnote text-sm">Participar es opcional y no guarda los campos «Para» ni «De». Si marcas la casilla, el mensaje se envía al crear el enlace, aunque luego canceles el envío de la uva. Puedes retirarlo con tu código privado.
             <a class="underline" href="/privacidad.html#responsable" target="_blank" rel="noreferrer">Quién es el responsable</a> ·
             <a class="underline" href="/privacidad.html#ranking" target="_blank" rel="noreferrer">Ranking y derechos</a></p>
         </div>
@@ -201,8 +227,8 @@
           <label for="website">Sitio web</label>
           <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
         </div>
-        <button class="primary">
-          <svg><use href="#send" /></svg>Crear y compartir uva
+        <button type="submit" class="primary">
+          <svg aria-hidden="true"><use href="#send" /></svg>Crear y compartir uva
         </button>
       </form>
       <section hidden id="result" class="sheet text-center">
@@ -259,14 +285,24 @@
         >
       </section>
     </main>
-    <dialog id="about">
-      <button class="close" aria-label="Cerrar">×</button>
-      <h2>La Uva de la Suerte</h2>
+    <dialog id="about" aria-labelledby="about-title">
+      <button type="button" class="close" aria-label="Cerrar">×</button>
+      <h2 id="about-title">La Uva de la Suerte</h2>
       <p>
         Escribe un mensaje para 2027, elige el acabado de la uva y uno de los siete fondos 3D interactivos. Comparte el enlace para que quien lo reciba pueda abrir la uva y descargar su tarjeta 3D vertical para subirla a su <span lang="en">Story</span> de Instagram.
       </p>
+      <section class="about-project" aria-labelledby="about-project-title">
+        <span class="ranking-badge">✦ Experimento colectivo · 5 de enero de 2027</span>
+        <h3 id="about-project-title">Los 10 deseos de España para 2027</h3>
+        <p>
+          Más allá de regalar una uva, este es un proyecto de análisis de datos para retratar nuestro pensamiento colectivo: recopilar de forma anónima y voluntaria qué deseamos a nuestros seres queridos, amigos y familiares.
+        </p>
+        <p>
+          Los mensajes recibidos se normalizan y clasifican por temática mediante un modelo de IA con <strong lang="en">Zero Data Retention</strong> (sin retención ni uso para entrenamiento). El <strong>5 de enero de 2027</strong> se publicará la lista agregada con los 10 deseos más repetidos, sin citas individuales.
+        </p>
+      </section>
       <p>
-        Tu navegador cifra la uva e incluye la clave en el enlace. Quien lo reciba podrá abrir la uva y reenviarla. Solo si participas en el ranking se envía una copia del mensaje al servidor, que la cifra antes de guardarla.
+        Tu navegador cifra la uva e incluye la clave en el enlace. Quien lo reciba podrá abrir la uva y reenviarla. Solo si marcas la casilla del ranking se envía una copia cifrada del mensaje al servidor, sin los nombres de remitente ni destinatario.
       </p>
       <p>
         <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad, cookies y aviso legal</a>
@@ -327,9 +363,9 @@
       </div>
       <p role="status" hidden></p>
     </template>
-    <dialog id="share">
-      <button class="close" aria-label="Cerrar">×</button>
-      <h2>Tu uva está lista</h2>
+    <dialog id="share" aria-labelledby="share-title">
+      <button type="button" class="close" aria-label="Cerrar">×</button>
+      <h2 id="share-title">Tu uva está lista</h2>
       <div id="receipt" hidden>
         <p id="receipt-status" role="status"></p>
         <label>Guarda este código privado para retirar tu mensaje del ranking. No lo compartas.
@@ -338,13 +374,18 @@
         <a class="underline" id="withdraw-link" target="_blank" rel="noreferrer">Retirar mi aportación</a>
       </div>
       <div id="sendSocial" class="social"></div>
-      <input id="link" readonly aria-label="Enlace del mensaje" /><button
-        id="copy"
-        class="primary"
-      >
-        Copiar enlace</button
-      ><button id="preview" class="secondary">Vista previa</button
-      ><a class="donate donate-subtle" hidden
+      <input id="link" readonly aria-label="Enlace del mensaje" />
+      <button type="button" id="copy" class="primary">
+        Copiar enlace
+      </button>
+      <button type="button" id="native-share" class="secondary share-native" hidden>
+        <svg aria-hidden="true"><use href="#share-icon" /></svg>Compartir con otra app
+      </button>
+      <div class="share-actions">
+        <button type="button" id="preview" class="secondary">Vista previa</button>
+        <button type="button" id="create-another" class="secondary">Crear otra uva</button>
+      </div>
+      <a class="donate donate-subtle" hidden
         ><svg aria-hidden="true"><use href="#revolut" /></svg
         ><span>¿Te ha gustado? Apoya con Revolut</span></a
       >
