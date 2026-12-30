@@ -190,8 +190,13 @@ export async function makeCard(
 
   // 7. Subtle footer credit safely above Instagram Story bottom reply bar
   c.fillStyle = dark ? "rgba(242, 232, 255, 0.88)" : "rgba(67, 42, 102, 0.82)";
-  c.font = '700 34px "Manrope Variable", sans-serif';
-  c.fillText(location.hostname || "lauvadelasuerte.es", 540, 1790, 900);
+  c.font = '700 32px "Manrope Variable", sans-serif';
+  c.fillText(
+    "Crea la tuya gratis en " + (location.hostname || "lauvadelasuerte.es"),
+    540,
+    1790,
+    920,
+  );
 
   return new Promise<File>((resolve, reject) =>
     canvas.toBlob(
