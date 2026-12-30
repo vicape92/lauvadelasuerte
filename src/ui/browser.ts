@@ -5,7 +5,7 @@ import { finishes } from "../materials/shell";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
-import { clean, MESSAGE_LIMIT } from "../domain/wish";
+import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
@@ -131,8 +131,13 @@ export function mount(app: CapsuleActions, model?: Preview) {
     message.value = ideas[idea++ % ideas.length];
     update();
   };
+  let navigation = 0;
+  let creating = false;
   el<HTMLFormElement>("creator").onsubmit = async (e) => {
     e.preventDefault();
+    if (creating) return;
+    const current = navigation;
+    const consent = enabled && participate.checked;
     const w = {
       message: clean(message.value),
       from: clean(from.value),
@@ -141,16 +146,27 @@ export function mount(app: CapsuleActions, model?: Preview) {
       background: Number(theme.value),
     };
     try {
-      link.value = app.create(w);
+      validateWish(w);
     } catch {
       message.setCustomValidity("Escribe un mensaje válido.");
       message.reportValidity();
       return;
     }
+    creating = true;
+    try {
+      const url = await app.create(w);
+      if (current !== navigation) return;
+      link.value = url;
+    } catch {
+      notify("No se pudo cifrar la uva. Usa HTTPS y un navegador actualizado.");
+      return;
+    } finally {
+      creating = false;
+    }
     el("copy").textContent = "Copiar enlace";
     const receipt = el("receipt");
     receipt.hidden = true;
-    if (enabled && participate.checked) {
+    if (consent && participate.checked) {
       participate.checked = false;
       const code = crypto.randomUUID();
       const field = el<HTMLInputElement>("withdraw-code");
@@ -203,7 +219,8 @@ export function mount(app: CapsuleActions, model?: Preview) {
   };
   el("preview").onclick = () => {
     share.close();
-    location.hash = new URL(link.value).hash;
+    history.pushState(null, "", link.value);
+    route();
   };
   const resetGesture = gesture(
     el("fruit"),
@@ -221,17 +238,27 @@ export function mount(app: CapsuleActions, model?: Preview) {
         : "Feliz 2027";
       el("wish").textContent = received.message;
       el("author").textContent = received.from ? "De " + received.from : "";
-      setupSocial(el("resend"), location.href);
+      const current = navigation;
+      el("resend").replaceChildren();
+      // También al reenviar una uva antigua se genera un enlace cifrado.
+      void app.create(received).then((url) => {
+        if (current === navigation) setupSocial(el("resend"), url);
+      }).catch(() => {
+        if (current === navigation) notify("No se pudo cifrar el enlace para reenviarlo.");
+      });
       el("result").hidden = false;
       setTable(received.background ?? 0);
       el("card").focus({ preventScroll: true });
     },
   );
-  function route() {
+  async function route() {
+    const current = ++navigation;
+    share.close();
     participate.checked = false;
     resetGesture();
     model?.reset();
-    const result = app.receive(location.hash);
+    const result = await app.receive(location.hash);
+    if (current !== navigation) return;
     const received = result.mode === "closed" ? result.wish : undefined;
     if (result.mode === "creator" && result.invalid) {
       history.replaceState(null, "", location.pathname);

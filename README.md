@@ -135,8 +135,9 @@ El dominio no depende de la aplicación. La aplicación solo importa el dominio 
 
 - Mantén pulsado durante 800 ms, toca dos veces o enfoca el botón de apertura y pulsa Intro o Espacio. El arrastre cancela la pulsación.
 - El mensaje admite hasta 400 puntos de código Unicode y cada nombre hasta 30 unidades UTF-16.
-- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis, el 2 Campanadas, el 3 Cotillón, el 4 Diadema de Feliz 2027, el 5 Fuegos artificiales y el 6 Noche de nieve. Los enlaces de la versión 1 siguen abriéndose con Lavanda. El texto se normaliza y se muestra como texto plano.
-- No hay cifrado ni autenticación. Cualquiera que tenga el enlace puede leer, modificar o reenviar el contenido. El fragmento no viaja al servidor en la petición HTTP. No incluyas información sensible.
+- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE, AES-256-GCM y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis, el 2 Campanadas, el 3 Cotillón, el 4 Diadema de Feliz 2027, el 5 Fuegos artificiales y el 6 Noche de nieve. Los enlaces de la versión 1 siguen abriéndose con Lavanda. El texto se normaliza y se muestra como texto plano.
+- Los enlaces nuevos usan Web Crypto en HTTPS o localhost. El fragmento `#u=3.` contiene un bloque Base64URL con clave aleatoria de 32 bytes, IV de 12 bytes, datos cifrados y etiqueta de 16 bytes. El prefijo se autentica como dato asociado. Se verifica la etiqueta antes de descomprimir. Si falla el cifrado, se cancela la creación.
+- El enlace completo da acceso a la uva. El fragmento no viaja al servidor en la petición HTTP, pero puede quedar en el historial, el portapapeles o las aplicaciones elegidas para compartir. El cifrado no acredita la identidad del remitente. Las versiones 1 y 2 sin cifrar se admiten para lectura. La web vuelve a cifrar al reenviar.
 
 ## Validación antes de publicar
 

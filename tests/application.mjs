@@ -12,11 +12,11 @@ function fixture() {
   const calls = [];
   const app = capsule({
     codec: {
-      encode(w) {
+      async encode(w) {
         calls.push(w);
         return "#test";
       },
-      decode(hash) {
+      async decode(hash) {
         if (hash !== "#test") throw Error("hash");
         return wish;
       },
@@ -35,12 +35,12 @@ function fixture() {
   });
   return { app, calls };
 }
-test("Valida y normaliza antes de invocar el codificador", () => {
+test("Valida y normaliza antes de invocar el codificador", async () => {
   const { app, calls } = fixture();
   for (const message of ["", " ", "a".repeat(401)])
-    assert.throws(() => app.create({ ...wish, message }));
+    await assert.rejects(app.create({ ...wish, message }));
   assert.equal(
-    app.create({ ...wish, message: " Feliz   año " }),
+    await app.create({ ...wish, message: " Feliz   año " }),
     "https://example.org/#test",
   );
   assert.deepEqual(calls, [wish]);
@@ -48,22 +48,30 @@ test("Valida y normaliza antes de invocar el codificador", () => {
 test("Solo se puede abrir una vez por visita y compartir después", async () => {
   const { app, calls } = fixture();
   assert.equal(app.reveal(), undefined);
-  assert.deepEqual(app.receive("#test"), { mode: "closed", wish });
+  assert.deepEqual(await app.receive("#test"), { mode: "closed", wish });
   await assert.rejects(app.saveCard());
   assert.deepEqual(app.reveal(), wish);
   assert.equal(app.reveal(), undefined);
   await app.saveCard();
   assert.deepEqual(calls, ["open", wish]);
-  assert.equal(app.receive("#test").mode, "closed");
+  assert.equal((await app.receive("#test")).mode, "closed");
   assert.deepEqual(app.reveal(), wish);
 });
 test("Una ruta nueva descarta los datos anteriores", async () => {
   const { app } = fixture();
   for (const hash of ["", "#roto"]) {
-    app.receive("#test");
+    await app.receive("#test");
     app.reveal();
-    assert.deepEqual(app.receive(hash), { mode: "creator", invalid: !!hash });
+    assert.deepEqual(await app.receive(hash), { mode: "creator", invalid: !!hash });
     assert.equal(app.reveal(), undefined);
     await assert.rejects(app.saveCard());
   }
+});
+
+test("Una apertura pendiente no sustituye una ruta posterior", async () => {
+  const { app } = fixture();
+  const first = app.receive("#test");
+  await app.receive("");
+  await first;
+  assert.equal(app.reveal(), undefined);
 });
