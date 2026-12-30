@@ -23,7 +23,7 @@ export function validateWish(input: Wish): Wish {
     material < 0 ||
     material > 4 ||
     (background !== undefined &&
-      (!Number.isInteger(background) || background < 0 || background > 2))
+      (!Number.isInteger(background) || background < 0 || background > 6))
   )
     throw Error("Formato");
   const [from, to, message] = [input.from, input.to, input.message].map(

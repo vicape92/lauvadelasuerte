@@ -11,10 +11,8 @@ services:
       SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.victorcastro.es}"
       RANKING_ENABLED: "${RANKING_ENABLED:-false}"
       BUYMEACOFFEE_URL: "${VITE_BUYMEACOFFEE_URL:-}"
-    volumes:
-      - deseos:/var/lib/lauva
+      SUPABASE_URL: "${SUPABASE_URL:?}"
+      SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:?}"
+      WISH_KEY: "${WISH_KEY:?}"
     ports:
       - "127.0.0.1:8787:8787"
-
-volumes:
-  deseos:

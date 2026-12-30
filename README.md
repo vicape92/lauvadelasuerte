@@ -14,6 +14,9 @@ El proyecto Compose contiene un único servicio. Node sirve la web y la API. Doc
 
 | Variable | Valor predeterminado | Uso |
 | --- | --- | --- |
+| SUPABASE_URL | obligatorio | URL HTTPS del proyecto de Supabase |
+| SUPABASE_SECRET_KEY | obligatorio | Clave de servidor sb_secret_ de Project Settings → API Keys |
+| WISH_KEY | obligatorio | Clave de cifrado independiente, 64 caracteres hexadecimales |
 | SITE_ORIGIN | https://lauvadelasuerte.victorcastro.es | Origen HTTPS canónico sin barra final para validar POST y DELETE |
 | RANKING_ENABLED | false | Activa con true el formulario y la escritura tras verificar privacidad, copias y protección contra abuso |
 | VITE_BUYMEACOFFEE_URL | vacío | Enlace público de apoyo opcional |
@@ -22,7 +25,7 @@ En Docker, RANKING_ENABLED controla la web y la API en tiempo de ejecución. VIT
 
 ### Primera publicación de pruebas
 
-En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcastro.es` con la IPv4 del VPS. Publica AAAA solo si el VPS sirve también por IPv6. En Arcane usa un proyecto independiente llamado `lauva-pruebas` para separar el volumen de pruebas.
+En Hostinger, configura el registro A de `lauvadelasuerte` en la zona `victorcastro.es` con la IPv4 del VPS. Publica AAAA solo si el VPS sirve también por IPv6. En Arcane usa un proyecto independiente llamado `lauva-pruebas` para usar un proyecto Supabase de pruebas separado.
 
 ```dotenv
 SITE_ORIGIN=https://lauvadelasuerte.victorcastro.es
@@ -40,7 +43,7 @@ lauvadelasuerte.victorcastro.es {
 }
 ```
 
-Comprueba `curl -I https://lauvadelasuerte.victorcastro.es/healthz` (204). La cabecera solicita que los buscadores omitan la web, pero cualquiera puede visitarla. Los enlaces creados aquí conservan el subdominio de pruebas. Para pasar a producción detén primero el proyecto de pruebas y crea el definitivo con su propio volumen. Ambos proyectos usan el mismo puerto local.
+Comprueba `curl -I https://lauvadelasuerte.victorcastro.es/healthz` (204). La cabecera solicita que los buscadores omitan la web, pero cualquiera puede visitarla. Los enlaces creados aquí conservan el subdominio de pruebas. Para pasar a producción detén primero el proyecto de pruebas y crea el definitivo con su propia base de datos. Ambos proyectos usan el mismo puerto local.
 
 ### Dominio de producción
 
@@ -67,7 +70,24 @@ Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl
 
 La imagen final usa Google Distroless Node.js 24 nonroot, UID/GID 65532, sin shell y con sistema de archivos de solo lectura. Las imágenes base están fijadas por digest. Actualiza periódicamente esos digest y reconstruye para incorporar parches. La compilación usa npm y ejecuta las pruebas en una etapa independiente.
 
-El volumen de Compose `deseos` se monta en `/var/lib/lauva`. Mantén el nombre del proyecto y el volumen al actualizar. Evita borrarlo al recrear el servicio. Una instalación anterior fuera de Docker necesita migrar los datos por separado, conservando las fechas de modificación y dando acceso al UID 65532. Excluye el volumen de copias persistentes que excedan la retención. Las instrucciones de systemd y Nginx de más abajo solo corresponden a instalaciones sin Docker.
+### Supabase y migración del VPS
+
+En VictorCastro / lauvadelasuerte (Fráncfort) ya está aplicada la migración de `supabase/migrations`. Para otra instalación, aplica el SQL una sola vez y habilita la Data API para public. Usa la URL del proyecto correspondiente. No mezcles pruebas y producción.
+
+Genera WISH_KEY una sola vez en el VPS con `openssl rand -hex 32`. Guarda ambas claves en las variables privadas de Arcane o en un fichero de entorno restringido (0600) fuera de la raíz pública. Nunca uses VITE_ para secretos. Conserva una copia segura de WISH_KEY separada de Supabase. Si se pierde, los deseos serán irrecuperables. Antes de cambiarla, espera a vaciar la tabla o vuelve a cifrar los registros con ambas claves. Las tres variables son necesarias incluso al cerrar la recogida para mantener retirada y purga.
+
+Si existen archivos antiguos, prepara la imagen nueva y detén la versión anterior durante la importación para bloquear altas y retiradas. Identifica el volumen anterior con `docker volume ls`. Sustituye NOMBRE_REAL por su nombre exacto. Con las variables ya configuradas, ejecuta desde el proyecto:
+
+```sh
+docker compose build
+docker compose stop lauvadelasuerte
+docker compose run --rm -v NOMBRE_REAL:/var/lib/lauva:ro lauvadelasuerte server/import.js
+docker compose up -d
+```
+
+Sin Docker, usa Node 24 con las mismas variables y `WISH_DIR=/var/lib/lauva node server/import.js`. Comprueba los recuentos de importados, caducados y duplicados antes de reabrir. Solo repite una importación parcial durante la parada. Tras reabrir, repetirla podría restaurar aportaciones retiradas. El importador conserva las fechas y huellas y deja intactos los originales. Elimina de forma segura las copias en claro después de verificar la migración. El servicio normal ya no monta el volumen.
+
+Las instrucciones de systemd y Nginx de más abajo solo corresponden a instalaciones sin Docker.
 
 
 ## Desarrollo local
@@ -115,7 +135,7 @@ El dominio no depende de la aplicación. La aplicación solo importa el dominio 
 
 - Mantén pulsado durante 800 ms, toca dos veces o enfoca el botón de apertura y pulsa Intro o Espacio. El arrastre cancela la pulsación.
 - El mensaje admite hasta 400 puntos de código Unicode y cada nombre hasta 30 unidades UTF-16.
-- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis y el 2 Campanadas. Los enlaces de la versión 1 siguen abriéndose con Lavanda. El texto se normaliza y se muestra como texto plano.
+- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis, el 2 Campanadas, el 3 Cotillón, el 4 Diadema de Feliz 2027, el 5 Fuegos artificiales y el 6 Noche de nieve. Los enlaces de la versión 1 siguen abriéndose con Lavanda. El texto se normaliza y se muestra como texto plano.
 - No hay cifrado ni autenticación. Cualquiera que tenga el enlace puede leer, modificar o reenviar el contenido. El fragmento no viaja al servidor en la petición HTTP. No incluyas información sensible.
 
 ## Validación antes de publicar
@@ -140,8 +160,7 @@ Description=Ranking de La Uva de la Suerte
 [Service]
 User=lauva
 WorkingDirectory=/opt/lauva
-StateDirectory=lauva
-StateDirectoryMode=0700
+EnvironmentFile=/etc/lauva.env
 UMask=0077
 Environment=SITE_ORIGIN=https://lauvadelasuerte.es
 Environment=RANKING_ENABLED=true
@@ -173,14 +192,16 @@ location = /api/deseos {
 }
 ```
 
-Antes de activar, comprobar contratos de alojamiento y correo, accesos, copias, conservación de registros técnicos y posibles transferencias. Completar la información pública con los plazos y garantías reales. Excluir el directorio de deseos de snapshots y copias persistentes. No registrar cuerpos, códigos, cabeceras ni IP en la ruta. Verificar los recursos y cookies reales en producción. Revisar la consideración económica de las donaciones. No reutilizar mensajes previos sin base jurídica.
+Antes de activar, comprobar contratos de alojamiento y correo, accesos, copias, conservación de registros técnicos y posibles transferencias. Completar la información pública con los plazos y garantías reales. Revisar la retención de copias de Supabase. No registrar cuerpos, códigos, cabeceras ni IP en la ruta. Verificar los recursos y cookies reales en producción. Revisar la consideración económica de las donaciones. No reutilizar mensajes previos sin base jurídica.
 
 Compila con `VITE_RANKING_ENABLED=true npm run build` para mostrar la casilla. Para cerrar la convocatoria desactiva ambas variables y vuelve a desplegar manteniendo el servicio de retirada y purga. Vite solo sirve el cliente. Comprueba en HTTPS que sin marcar no sale un POST y que al marcar se recibe 204. Verifica también la retirada por DELETE con respuesta 204.
 
 ### Conservación y análisis
 
-Cada archivo en /var/lib/lauva/ranking-es-v1/ contiene solo una línea UTF-8 normalizada. WISH_DIR permite cambiar el directorio base. El código privado se genera en el navegador y solo se usa su huella como nombre de archivo. El directorio identifica la versión de consentimiento y la fecha de modificación permite calcular la caducidad. Conservar el formulario y política de cada versión. No modificar los archivos durante el análisis.
+El VPS cifra el texto con AES-256-GCM y un nonce aleatorio de 12 bytes por fila. La huella SHA-256 del código y la versión de consentimiento se autentican como datos asociados. La fecha, la huella y la versión están visibles en la base. Los enlaces compartidos siguen siendo legibles por quien los reciba. Conserva el formulario y política de cada versión.
 
-El servicio purga al arrancar y cada hora con una hora de margen sobre los 30 días. Monitorizar caídas, fallos de purga y antigüedad de archivos. Si se retira el servicio, mantener una tarea de borrado hasta vaciar el directorio. La purga no alcanza copias o exportaciones.
+El servicio purga al arrancar y cada hora con una hora de margen sobre los 30 días. Monitoriza caídas y antigüedad de las filas. Si se retira el servicio, mantén una tarea de borrado hasta vaciar la tabla. La purga no alcanza copias o exportaciones.
+
+Para análisis privado en el VPS, consume el iterador asíncrono `storage().messages()` de `server/storage.js` en memoria con las mismas variables. Verifica la autenticidad al descifrar. No envíes su salida a logs.
 
 Agrupar antes del vencimiento. No conservar extractos, publicar frases ni enviar texto a terceros para análisis. Excluir datos sensibles y de terceros, evitar grupos que permitan identificar personas y recalcular con las retiradas antes de anonimizar. Indicar fechas, número de aportaciones y que España es una declaración voluntaria. Se cuentan aportaciones, sin verificar personas únicas.
