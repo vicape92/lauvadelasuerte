@@ -518,6 +518,149 @@ export function createBackdrop(
   atmoMat.uniforms.uDark.value = targetDark;
   renderer.setAnimationLoop(frame);
 
+  function captureCard(
+    themeId: number,
+    draw: (c: HTMLCanvasElement) => void,
+  ) {
+    if (disposed || contextLost) return;
+    const prevWorld = activeWorld;
+    const prevId = activeId;
+    const prevDpr = renderer.getPixelRatio();
+    const prevCamPos = camera.position.clone();
+    const prevAnchorPos = anchorGroup.position.clone();
+    const prevAnchorScale = anchorGroup.scale.x;
+    const prevTop = atmoMat.uniforms.uTop.value.clone();
+    const prevMid = atmoMat.uniforms.uMid.value.clone();
+    const prevBottom = atmoMat.uniforms.uBottom.value.clone();
+    const prevHalo = atmoMat.uniforms.uHalo.value.clone();
+    const prevAccent = atmoMat.uniforms.uAccent.value.clone();
+    const prevDark = atmoMat.uniforms.uDark.value;
+    const prevMode = atmoMat.uniforms.uMode.value;
+    const prevCenter = atmoMat.uniforms.uCenter.value.clone();
+    const prevPointer = atmoMat.uniforms.uPointer.value.clone();
+    const prevPulse = atmoMat.uniforms.uPulse.value;
+    const prevAspect = atmoMat.uniforms.uAspect.value;
+
+    const safeId = themeId >= 0 && themeId < WORLD_FACTORIES.length ? themeId : 0;
+    const wasCached = worlds.has(safeId);
+    const world = getWorld(safeId);
+    if (prevWorld && prevWorld !== world) prevWorld.group.visible = false;
+    world.group.visible = true;
+
+    // 9:16 Story capture resolution (1080x1920 on desktop/balanced, 810x1440 on lite mobile)
+    const cardLogicalW = 540;
+    const cardLogicalH = 960;
+    const cardDpr = profile.tier === "lite" ? 1.5 : 2;
+    const cardAspect = cardLogicalW / cardLogicalH;
+    const cardViewH =
+      2 * 10 * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5));
+    const cardViewW = cardViewH * cardAspect;
+
+    renderer.setPixelRatio(cardDpr);
+    renderer.setSize(cardLogicalW, cardLogicalH, false);
+    camera.aspect = cardAspect;
+    camera.position.set(0.16, 0.14, 10);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+
+    // Align 3D motifs around the grape's exact Story card center (540, 515 in 1080x1920)
+    const p = world.palette;
+    const centerU = 0.5;
+    const centerV = 1 - 515 / 1920;
+    const cardAnchorY =
+      (centerV - 0.5) * cardViewH + (p.dark ? (700 / 1920) * cardViewH * 0.02 : 0);
+    const cardScale = (700 / 1920) * cardViewH * (1 / 3.0);
+
+    anchorGroup.position.set(0, cardAnchorY, 0);
+    anchorGroup.scale.setScalar(cardScale);
+
+    atmoMat.uniforms.uTop.value.set(p.top);
+    atmoMat.uniforms.uMid.value.set(p.mid);
+    atmoMat.uniforms.uBottom.value.set(p.bottom);
+    atmoMat.uniforms.uHalo.value.set(p.halo);
+    atmoMat.uniforms.uAccent.value.set(p.accent);
+    atmoMat.uniforms.uDark.value = p.dark ? 1 : 0;
+    atmoMat.uniforms.uMode.value = p.shaderMode;
+    atmoMat.uniforms.uCenter.value.set(centerU, centerV);
+    atmoMat.uniforms.uPointer.value.set(0.56, 0.72);
+    atmoMat.uniforms.uPulse.value = 0;
+    atmoMat.uniforms.uAspect.value = cardAspect;
+
+    if (cursorLight) {
+      cursorLight.color.set(p.dark ? p.accent : p.halo);
+      cursorLight.intensity = p.dark ? 2.4 : 1.5;
+      cursorLight.position.set(0.6, cardAnchorY + 0.6, 3.2);
+    }
+
+    // Ensure freshly created worlds (or fireworks) have lively, settled 3D motifs for the snapshot
+    const stepFrame = (stepT: number) => {
+      world.update({
+        dt: 0.033,
+        t: stepT,
+        pointerX: 0.14,
+        pointerY: 0.16,
+        pointerVX: 0,
+        pointerVY: 0,
+        localPointerX: 0.4,
+        localPointerY: 0.35,
+        charge: 0,
+        dragX: 0,
+        dragY: 0,
+        still: false,
+        aspect: cardAspect,
+        viewW: cardViewW,
+        viewH: cardViewH,
+        anchorScale: cardScale,
+        revealed: false,
+      });
+    };
+
+    if (!wasCached || safeId === 5) {
+      world.onEnter();
+      const warmupSteps = safeId === 5 ? 14 : 18;
+      for (let i = 0; i < warmupSteps; i++) {
+        stepFrame(animTime + 1.2 + i * 0.033);
+      }
+    } else {
+      stepFrame(animTime || 1.8);
+    }
+
+    world.group.scale.setScalar(1);
+    renderer.render(scene, camera);
+    draw(canvas);
+
+    // Restore live viewport state immediately
+    if (prevWorld && prevWorld !== world) {
+      world.group.visible = false;
+      prevWorld.group.visible = true;
+    }
+    activeWorld = prevWorld;
+    activeId = prevId;
+    renderer.setPixelRatio(prevDpr);
+    renderer.setSize(vpW, vpH, false);
+    camera.aspect = vpW / vpH;
+    camera.position.copy(prevCamPos);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    anchorGroup.position.copy(prevAnchorPos);
+    anchorGroup.scale.setScalar(prevAnchorScale);
+
+    atmoMat.uniforms.uTop.value.copy(prevTop);
+    atmoMat.uniforms.uMid.value.copy(prevMid);
+    atmoMat.uniforms.uBottom.value.copy(prevBottom);
+    atmoMat.uniforms.uHalo.value.copy(prevHalo);
+    atmoMat.uniforms.uAccent.value.copy(prevAccent);
+    atmoMat.uniforms.uDark.value = prevDark;
+    atmoMat.uniforms.uMode.value = prevMode;
+    atmoMat.uniforms.uCenter.value.copy(prevCenter);
+    atmoMat.uniforms.uPointer.value.copy(prevPointer);
+    atmoMat.uniforms.uPulse.value = prevPulse;
+    atmoMat.uniforms.uAspect.value = prevAspect;
+    anchorDirty = true;
+    wakeStill(8);
+    renderer.render(scene, camera);
+  }
+
   return {
     setTheme,
     setGrapeDrag(dx: number, dy: number) {
@@ -546,6 +689,7 @@ export function createBackdrop(
     getHint(id: number) {
       return THEME_HINTS[id] ?? THEME_HINTS[0];
     },
+    captureCard,
     resize: updateAnchorLayout,
     dispose() {
       disposed = true;

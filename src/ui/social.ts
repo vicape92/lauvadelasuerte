@@ -28,7 +28,7 @@ export function setupSocial(container: HTMLElement, url: string) {
       link.rel = "noopener noreferrer";
       link.textContent = "Abrir Instagram";
       status.replaceChildren(
-        "Enlace copiado. Pégalo en un mensaje o en el sticker de enlace de tu historia. ",
+        "Enlace copiado. Sube tu tarjeta 3D descargada a tu historia de Instagram o pega el enlace en un sticker. ",
         link,
       );
     } catch {

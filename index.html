@@ -75,6 +75,9 @@
         <symbol id="play" viewBox="0 0 24 24">
           <path d="M8 5.5 19 12 8 18.5Z" />
         </symbol>
+        <symbol id="download" viewBox="0 0 24 24">
+          <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16" />
+        </symbol>
       </defs>
     </svg>
     <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -201,9 +204,27 @@
         <div id="recipient"></div>
         <h1 id="wish"></h1>
         <p id="author"></p>
+        <div class="story-card-box">
+          <p class="story-kicker">
+            <span aria-hidden="true">✦</span> Tarjeta 3D vertical (9:16) · Lista para <span lang="en">Stories</span>
+          </p>
+          <h2 class="story-title">Compártela en tu <span lang="en">Story</span> de Instagram</h2>
+          <p id="card-hint" class="story-hint">
+            Descarga tu tarjeta 3D en formato vertical lista para subir directamente a tu historia de Instagram o guardarla de recuerdo.
+          </p>
+          <button
+            type="button"
+            class="story-btn"
+            id="card"
+            aria-describedby="card-hint"
+          >
+            <svg aria-hidden="true"><use href="#download" /></svg>
+            <span>Descargar tarjeta para <span lang="en">Story</span> de Instagram</span>
+          </button>
+          <p id="card-status" class="story-status" role="status" aria-live="polite"></p>
+        </div>
         <div class="social" id="resend"></div>
-        <button class="secondary" id="card">Compartir / Guardar tarjeta</button
-        ><button id="new" class="primary">Envía tu propia uva</button
+        <button id="new" class="primary">Envía tu propia uva</button
         ><a class="donate" hidden
           ><svg aria-hidden="true"><use href="#revolut" /></svg
           ><span>¿Te ha gustado? Apoya con Revolut</span></a
@@ -214,7 +235,7 @@
       <button class="close" aria-label="Cerrar">×</button>
       <h2>La Uva de la Suerte</h2>
       <p>
-        Escribe un mensaje para 2027, elige el acabado de la uva y uno de los siete fondos. Comparte el enlace para que quien lo reciba pueda abrir la uva y guardar la tarjeta.
+        Escribe un mensaje para 2027, elige el acabado de la uva y uno de los siete fondos 3D interactivos. Comparte el enlace para que quien lo reciba pueda abrir la uva y descargar su tarjeta 3D vertical para subirla a su <span lang="en">Story</span> de Instagram.
       </p>
       <p>
         Tu navegador cifra la uva e incluye la clave en el enlace. Quien lo reciba podrá abrir la uva y reenviarla. Solo si participas en el ranking se envía una copia del mensaje al servidor, que la cifra antes de guardarla.
@@ -345,7 +366,7 @@
         </button>
       </form>
       <p class="welcome-note">
-        Cifrada en tu dispositivo · Al abrirla podrá guardar su tarjeta y enviarte la suya
+        Cifrada en tu dispositivo · Al abrirla podrá descargar su tarjeta 3D para su <span lang="en">Story</span> de Instagram y enviarte la suya
       </p>
     </dialog>
     <div id="toast" role="status"></div>
