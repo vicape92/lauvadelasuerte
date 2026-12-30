@@ -206,23 +206,17 @@
         </button>
       </form>
       <section hidden id="result" class="sheet text-center">
-        <div id="recipient"></div>
-        <h1 id="wish"></h1>
-        <p id="author"></p>
+        <div class="wish-hero">
+          <div id="recipient"></div>
+          <h1 id="wish"></h1>
+          <p id="author"></p>
+        </div>
         <div class="story-card-box">
-          <p class="story-kicker">
-            <span aria-hidden="true">✦</span> Tarjeta 3D vertical (9:16) · Lista para <span lang="en">Stories</span>
-          </p>
-          <h2 class="story-title">Guárdala y súbela a tu <span lang="en">Story</span> de Instagram</h2>
-          <p id="card-hint" class="story-hint">
-            Descarga el archivo PNG en Descargas o guárdalo directamente en la Galería de tu móvil para compartirlo en tu historia de Instagram.
-          </p>
           <div class="story-actions">
             <button
               type="button"
               class="story-btn"
               id="card-gallery"
-              aria-describedby="card-hint"
             >
               <svg aria-hidden="true"><use href="#ig-story" /></svg>
               <span>Compartir en Instagram</span>
@@ -231,7 +225,6 @@
               type="button"
               class="story-gallery-btn"
               id="card"
-              aria-describedby="card-hint"
             >
               <svg aria-hidden="true"><use href="#download" /></svg>
               <span>Guardar en Descargas</span>
