@@ -138,6 +138,10 @@ test("El proyecto colectivo del 5 de enero de 2027 y Zero Data Retention figuran
   assert.ok(rankingMatch, 'Debe existir el bloque #ranking');
   assert.match(rankingMatch[0], /5 de enero de 2027/);
   assert.match(rankingMatch[0], /Zero Data Retention/);
+  assert.match(
+    rankingMatch[0],
+    /Deseo participar en el experimento de fuerza colectiva[\s\S]*?opcional[\s\S]*?anónimos[\s\S]*?más de 14 años/i,
+  );
 
   const aboutMatch = html.match(/<dialog id="about"[\s\S]*?<\/dialog>/);
   assert.ok(aboutMatch, 'Debe existir <dialog id="about">');
