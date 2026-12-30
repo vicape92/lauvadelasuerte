@@ -1,0 +1,25 @@
+services:
+  lauvadelasuerte:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.es}"
+      RANKING_ENABLED: "${RANKING_ENABLED:-false}"
+      BUYMEACOFFEE_URL: "${VITE_BUYMEACOFFEE_URL:-}"
+    volumes:
+      - deseos:/var/lib/lauva
+    networks:
+      - proxy
+
+volumes:
+  deseos:
+
+networks:
+  proxy:
+    external: true
+    name: "${CADDY_NETWORK:-caddy}"
