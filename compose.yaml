@@ -8,18 +8,13 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.es}"
+      SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.victorcastro.es}"
       RANKING_ENABLED: "${RANKING_ENABLED:-false}"
       BUYMEACOFFEE_URL: "${VITE_BUYMEACOFFEE_URL:-}"
     volumes:
       - deseos:/var/lib/lauva
-    networks:
-      - proxy
+    ports:
+      - "127.0.0.1:8787:8787"
 
 volumes:
   deseos:
-
-networks:
-  proxy:
-    external: true
-    name: "${CADDY_NETWORK:-caddy}"
