@@ -2,13 +2,21 @@ import * as T from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { shell, finishes } from "../materials/shell";
 import { createCore } from "./core";
+import {
+  detectDeviceSignals,
+  scaledCount,
+  selectPerformanceProfile,
+} from "./performance";
 export function scene(canvas: HTMLCanvasElement) {
+  const profile = selectPerformanceProfile(detectDeviceSignals());
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
     antialias: true,
+    powerPreference: profile.tier === "high" ? "high-performance" : "default",
+    stencil: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.maxGrapeDpr));
   const world = new T.Scene(),
     camera = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
   camera.position.z = 6;
@@ -22,7 +30,9 @@ export function scene(canvas: HTMLCanvasElement) {
   const group = new T.Group();
   world.add(group);
   const material = shell();
-  const geo = new T.SphereGeometry(1, 72, 48);
+  const segW = profile.tier === "lite" ? 44 : 60;
+  const segH = profile.tier === "lite" ? 30 : 40;
+  const geo = new T.SphereGeometry(1, segW, segH);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
@@ -63,20 +73,20 @@ export function scene(canvas: HTMLCanvasElement) {
     roughness: 0.65,
   });
   const stem = new T.Mesh(
-    new T.TubeGeometry(curve, 24, 0.039, 10, false),
+    new T.TubeGeometry(curve, profile.tier === "lite" ? 14 : 20, 0.039, 8, false),
     stemMat,
   );
   group.add(stem);
-  const cap = new T.Mesh(new T.SphereGeometry(0.039, 12, 8), stemMat);
+  const cap = new T.Mesh(new T.SphereGeometry(0.039, 10, 6), stemMat);
   cap.position.copy(curve.getPoint(1));
   group.add(cap);
   const light = new T.DirectionalLight(0xfff4da, 2.3);
   light.position.set(-3, 4, 3);
   world.add(light);
   const burst = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1),
+    new T.OctahedronGeometry(1, 0),
     new T.MeshBasicMaterial(),
-    240,
+    scaledCount(220, profile.particleScale, 110),
   );
   const seeds = Array.from({ length: burst.count }, () => [
     Math.random() * 6.28,
@@ -97,6 +107,11 @@ export function scene(canvas: HTMLCanvasElement) {
     start = -1,
     previous = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let pageHidden = document.hidden;
+  document.addEventListener("visibilitychange", () => {
+    pageHidden = document.hidden;
+    if (!pageHidden) previous = performance.now();
+  });
   function set(kind: number, text: string) {
     id = kind;
     material.uniforms.kind.value = kind;
@@ -120,7 +135,8 @@ export function scene(canvas: HTMLCanvasElement) {
   new ResizeObserver(resize).observe(canvas);
   resize();
   function frame(now: number) {
-    const dt = Math.min(0.05, (now - previous) / 1000);
+    if (pageHidden) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - previous) / 1000));
     previous = now;
     const t = reduced ? 0 : now * 0.001;
     spin += dx * dt;

@@ -69,8 +69,15 @@
             d="M5.9 9.3h3V20h-3V9.3ZM5.9 4h6.7a4.35 4.35 0 0 1 1.75 8.34L18.1 20h-3.6L11 12.7h-.7V10h2.3a1.65 1.65 0 0 0 0-3.3H5.9V4Z"
           />
         </symbol>
+        <symbol id="pause" viewBox="0 0 24 24">
+          <path d="M8 6v12M16 6v12" />
+        </symbol>
+        <symbol id="play" viewBox="0 0 24 24">
+          <path d="M8 5.5 19 12 8 18.5Z" />
+        </symbol>
       </defs>
     </svg>
+    <canvas id="backdrop" aria-hidden="true"></canvas>
     <canvas hidden id="table" aria-hidden="true"></canvas>
     <div id="sky" aria-hidden="true"></div>
     <header class="flex items-center justify-between">
@@ -85,6 +92,8 @@
           aria-label="Apoyar con Revolut"
           title="Apoyar con Revolut"
           ><svg aria-hidden="true"><use href="#revolut" /></svg></a
+        ><button id="motion" class="circle" hidden aria-label="Pausar animación 3D" title="Pausar animación 3D">
+          <svg aria-hidden="true"><use href="#pause" /></svg></button
         ><button id="mute" class="circle" aria-label="Silenciar sonido">
           <svg aria-hidden="true"><use href="#sound" /></svg></button
         ><button id="info" class="circle" aria-label="Acerca de y privacidad">i</button>
@@ -108,7 +117,7 @@
               <path
                 d="M8 7C-6 10 3 18 14 17S33 9 20 7M7 3l2 4-5 2M21 20l-2-4 5-2"
               /></svg
-            >Arrastra para girar
+            ><span id="hint-text">Arrastra para girar</span>
           </div>
           <label class="theme"
             >Fondo<select id="theme" aria-label="Fondo de la uva">
