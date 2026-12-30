@@ -24,6 +24,7 @@ interface Preview {
 export interface CardPreviewBridge {
   readonly supportsGalleryShare: boolean;
   prepare(wish: Wish): Promise<string>;
+  prepareDataUrl(wish: Wish): Promise<string>;
   clear(): void;
 }
 export function mount(
@@ -409,30 +410,74 @@ export function mount(
   const cardGalleryBtn = el<HTMLButtonElement>("card-gallery");
   const cardStatus = document.getElementById("card-status");
   const cardPreviewEl = document.getElementById("card-preview");
+  const cardPreviewLoader = document.getElementById("card-preview-loader");
   const cardPreviewImg = document.getElementById(
     "card-preview-img",
   ) as HTMLImageElement | null;
   let revealedWish: Wish | undefined;
   let previewTimer = 0;
+  let previewReady = false;
+
+  function showPreviewLoading() {
+    previewReady = false;
+    if (!cardPreview || !cardPreviewEl || !cardPreviewImg) return;
+    cardPreviewEl.hidden = false;
+    if (cardPreviewLoader) cardPreviewLoader.hidden = false;
+    cardPreviewImg.hidden = true;
+    cardPreviewImg.removeAttribute("src");
+  }
 
   function clearPreview() {
     clearTimeout(previewTimer);
     revealedWish = undefined;
+    previewReady = false;
     cardPreview?.clear();
     if (cardStatus) cardStatus.textContent = "";
     if (cardPreviewEl) cardPreviewEl.hidden = true;
-    if (cardPreviewImg) cardPreviewImg.removeAttribute("src");
+    if (cardPreviewLoader) cardPreviewLoader.hidden = false;
+    if (cardPreviewImg) {
+      cardPreviewImg.hidden = true;
+      cardPreviewImg.onload = null;
+      cardPreviewImg.onerror = null;
+      cardPreviewImg.removeAttribute("src");
+    }
+  }
+
+  function loadImage(img: HTMLImageElement, src: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      img.onload = () => {
+        const done = () => resolve();
+        if (typeof img.decode === "function") img.decode().then(done, done);
+        else done();
+      };
+      img.onerror = () => reject(Error("IMG_LOAD"));
+      img.src = src;
+    });
   }
 
   async function renderCardPreview(wish: Wish, navId: number) {
     if (!cardPreview || !cardPreviewEl || !cardPreviewImg) return;
+    if (previewReady) return;
+    showPreviewLoading();
     try {
-      const url = await cardPreview.prepare(wish);
-      if (navId !== navigation || !url) return;
-      cardPreviewImg.src = url;
-      cardPreviewEl.hidden = false;
+      const blobUrl = await cardPreview.prepare(wish);
+      if (navId !== navigation || !blobUrl) return;
+      try {
+        await loadImage(cardPreviewImg, blobUrl);
+      } catch {
+        // Fallback a data: URL si un proxy o navegador bloquea blob: en <img>
+        if (navId !== navigation) return;
+        const dataUrl = await cardPreview.prepareDataUrl(wish);
+        if (navId !== navigation || !dataUrl) return;
+        await loadImage(cardPreviewImg, dataUrl);
+      }
+      if (navId !== navigation) return;
+      previewReady = true;
+      if (cardPreviewLoader) cardPreviewLoader.hidden = true;
+      cardPreviewImg.hidden = false;
     } catch {
-      /* Los botones de descarga siguen funcionando aunque falle la miniatura. */
+      if (navId !== navigation) return;
+      cardPreviewEl.hidden = true;
     }
   }
 
@@ -470,7 +515,8 @@ export function mount(
       el("result").hidden = false;
       setTable(received.background ?? 0);
       cardGalleryBtn.focus({ preventScroll: true });
-      // Pre-genera la tarjeta 3D tras el arranque de la explosión para descargas y galería instantáneas.
+      // Muestra el spinner de carga al instante y pre-genera la tarjeta 3D tras la explosión.
+      showPreviewLoading();
       clearTimeout(previewTimer);
       previewTimer = window.setTimeout(() => {
         if (current === navigation) void renderCardPreview(received, current);
@@ -534,7 +580,7 @@ export function mount(
     }
     try {
       if (mode === "gallery" && cardPreview && !cardPreview.supportsGalleryShare) {
-        if (revealedWish && cardPreviewEl?.hidden) {
+        if (revealedWish && !previewReady) {
           await renderCardPreview(revealedWish, navigation);
         }
         cardPreviewEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -545,7 +591,7 @@ export function mount(
         return;
       }
       await app.saveCard(mode);
-      if (revealedWish && cardPreviewEl?.hidden) {
+      if (revealedWish && !previewReady) {
         void renderCardPreview(revealedWish, navigation);
       }
       if (cardStatus) {

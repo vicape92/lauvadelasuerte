@@ -398,6 +398,7 @@ test("Storage bloquea intentos de SQL Injection e inyección de filtros PostgRES
 test("Cabeceras de seguridad y static.js aplican CSP estricto sin unsafe-inline y bloquean traversal", async (t) => {
   const htmlHeaders = buildSecurityHeaders({ isHttps: true, isHtml: true });
   assert.ok(!htmlHeaders["Content-Security-Policy"].includes("unsafe-inline"));
+  assert.ok(htmlHeaders["Content-Security-Policy"].includes("img-src 'self' data: blob:"));
   assert.ok(htmlHeaders["Content-Security-Policy"].includes("frame-ancestors 'none'"));
   assert.ok(htmlHeaders["Content-Security-Policy"].includes("require-trusted-types-for 'script'"));
   assert.equal(htmlHeaders["X-Frame-Options"], "DENY");

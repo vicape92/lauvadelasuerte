@@ -81,11 +81,25 @@ async function getOrCreateCardFile(wish: Wish): Promise<File> {
   return task;
 }
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string" ? resolve(reader.result) : reject(Error("DATA_URL"));
+    reader.onerror = () => reject(reader.error ?? Error("DATA_URL"));
+    reader.readAsDataURL(file);
+  });
+}
+
 const cardPreview: CardPreviewBridge = {
   supportsGalleryShare: canShareImageFile(),
   async prepare(wish) {
     await getOrCreateCardFile(wish);
     return cachedUrl ?? "";
+  },
+  async prepareDataUrl(wish) {
+    const file = await getOrCreateCardFile(wish);
+    return fileToDataUrl(file);
   },
   clear: clearCardCache,
 };
