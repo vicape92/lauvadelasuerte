@@ -4,13 +4,18 @@ services:
     restart: unless-stopped
     init: true
     read_only: true
-    pids_limit: 64
+    pids_limit: 128
     mem_limit: 512m
-    cpus: "1.0"
+    cpus: "1.5"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     environment:
+      NODE_OPTIONS: "--max-old-space-size=320"
       SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.es}"
       RANKING_ENABLED: "${RANKING_ENABLED:-false}"
       REVOLUT_URL: "${REVOLUT_URL:-${VITE_REVOLUT_URL:-}}"
@@ -19,7 +24,23 @@ services:
       SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:?}"
       WISH_KEY: "${WISH_KEY:?}"
       TRUSTED_PROXY_HOPS: "${TRUSTED_PROXY_HOPS:-1}"
-      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1,::1}"
+      # Incluye loopback y el rango privado de puentes Docker (el puerto solo se publica en 127.0.0.1).
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}"
       POW_DIFFICULTY: "${POW_DIFFICULTY:-16}"
+      POW_TTL_SECONDS: "${POW_TTL_SECONDS:-120}"
+      COUNTER_FLUSH_MS: "${COUNTER_FLUSH_MS:-2000}"
+      SUPABASE_MAX_CONCURRENT: "${SUPABASE_MAX_CONCURRENT:-32}"
+      RATE_LIMIT_STATIC_1M: "${RATE_LIMIT_STATIC_1M:-600}"
+      RATE_LIMIT_COUNTER_GET_1M: "${RATE_LIMIT_COUNTER_GET_1M:-120}"
+      RATE_LIMIT_COUNTER_POST_10M: "${RATE_LIMIT_COUNTER_POST_10M:-10}"
+      RATE_LIMIT_COUNTER_POST_24H: "${RATE_LIMIT_COUNTER_POST_24H:-30}"
+      RATE_LIMIT_COUNTER_POST_GLOBAL_1M: "${RATE_LIMIT_COUNTER_POST_GLOBAL_1M:-3000}"
+      RATE_LIMIT_POST_10M: "${RATE_LIMIT_POST_10M:-5}"
+      RATE_LIMIT_POST_24H: "${RATE_LIMIT_POST_24H:-15}"
+      RATE_LIMIT_POST_GLOBAL_1M: "${RATE_LIMIT_POST_GLOBAL_1M:-1500}"
+      RATE_LIMIT_DELETE_10M: "${RATE_LIMIT_DELETE_10M:-10}"
+      RATE_LIMIT_DELETE_GLOBAL_1M: "${RATE_LIMIT_DELETE_GLOBAL_1M:-600}"
+      RATE_LIMIT_CHALLENGE_10M: "${RATE_LIMIT_CHALLENGE_10M:-15}"
+      RATE_LIMIT_CHALLENGE_GLOBAL_1M: "${RATE_LIMIT_CHALLENGE_GLOBAL_1M:-3000}"
     ports:
       - "127.0.0.1:8787:8787"

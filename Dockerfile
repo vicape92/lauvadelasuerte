@@ -16,6 +16,6 @@ COPY --from=build --chown=65532:65532 /app/src/domain ./src/domain
 COPY --from=build --chown=65532:65532 /app/package.json ./
 USER 65532:65532
 EXPOSE 8787
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1))"]
+HEALTHCHECK --interval=60s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/nodejs/bin/node", "--max-old-space-size=64", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1))"]
 CMD ["server/index.js"]

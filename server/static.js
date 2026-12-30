@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
@@ -62,29 +63,49 @@ const CROSS_ORIGIN_ASSETS = new Set([
 function cacheControlFor(url, ext) {
   if (url.startsWith("/assets/")) return "public, max-age=31536000, immutable";
   if (LONG_CACHE_EXTS.has(ext)) return "public, max-age=86400";
-  return "no-cache";
+  if (ext === ".html") return "public, max-age=60, stale-while-revalidate=300";
+  return "public, max-age=300";
+}
+
+function matchesIfNoneMatch(headerValue, etag) {
+  if (!headerValue) return false;
+  const raw = String(headerValue).trim();
+  if (raw === "*") return true;
+  for (const part of raw.split(",")) {
+    const token = part.trim().replace(/^W\//, "");
+    if (token === etag) return true;
+  }
+  return false;
 }
 
 function buildEntry(data, { url, ext, type, isHttps }) {
   const isHtml = ext === ".html";
   const crossOriginAsset = CROSS_ORIGIN_ASSETS.has(url);
   const compressible = COMPRESSIBLE_EXTS.has(ext) && data.length >= 256;
-  const headers = {
+  const etag = '"' + createHash("sha256").update(data).digest("base64url").slice(0, 16) + '"';
+  const base = {
     "Content-Type": type,
-    "Content-Length": data.length,
     "Cache-Control": cacheControlFor(url, ext),
+    ETag: etag,
     ...buildSecurityHeaders({ isHttps, isHtml, crossOriginAsset }),
   };
   if (compressible) {
-    headers["Vary"] = "Accept-Encoding";
+    base["Vary"] = "Accept-Encoding";
   }
+  const headers = { ...base, "Content-Length": data.length };
   const br = compressible
     ? brotliCompressSync(data, {
         params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
       })
     : undefined;
   const gzip = compressible ? gzipSync(data, { level: 6 }) : undefined;
-  return { data, br, gzip, headers };
+  const brHeaders = br
+    ? { ...base, "Content-Encoding": "br", "Content-Length": br.length }
+    : undefined;
+  const gzipHeaders = gzip
+    ? { ...base, "Content-Encoding": "gzip", "Content-Length": gzip.length }
+    : undefined;
+  return { data, br, gzip, etag, headers, brHeaders, gzipHeaders, notModifiedHeaders: base };
 }
 
 function buildRecipientVariant(indexHtml, origin) {
@@ -191,19 +212,22 @@ export async function loadSite(dir, ranking, revolut, origin, counterBase = 0) {
   const baseHeaders = buildSecurityHeaders({ isHttps });
 
   function sendEntry(req, res, status, entry, extraHeaders) {
+    if (status === 200 && matchesIfNoneMatch(req.headers?.["if-none-match"], entry.etag)) {
+      res.writeHead(304, extraHeaders ? { ...entry.notModifiedHeaders, ...extraHeaders } : entry.notModifiedHeaders);
+      res.end();
+      return;
+    }
     const ae = String(req.headers?.["accept-encoding"] ?? "").toLowerCase();
     let payload = entry.data;
-    const headers = { ...entry.headers, ...extraHeaders };
+    let headers = entry.headers;
     if (entry.br && /\bbr\b/.test(ae)) {
       payload = entry.br;
-      headers["Content-Encoding"] = "br";
-      headers["Content-Length"] = payload.length;
+      headers = entry.brHeaders;
     } else if (entry.gzip && /\bgzip\b/.test(ae)) {
       payload = entry.gzip;
-      headers["Content-Encoding"] = "gzip";
-      headers["Content-Length"] = payload.length;
+      headers = entry.gzipHeaders;
     }
-    res.writeHead(status, headers);
+    res.writeHead(status, extraHeaders ? { ...headers, ...extraHeaders } : headers);
     res.end(req.method === "HEAD" ? undefined : payload);
   }
 

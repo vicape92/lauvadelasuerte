@@ -1,7 +1,7 @@
 import { loadSite } from "./static.js";
 import { createServer } from "node:http";
 import { onRequest } from "./deseos.js";
-import { onCounterRequest } from "./counter.js";
+import { createCounterHandler } from "./counter.js";
 import { counterStorage, storage } from "./storage.js";
 import { buildSecurityHeaders, createSecurityContext } from "./security.js";
 
@@ -24,6 +24,12 @@ const loopbackHosts = new Set([
 const DESEOS = storage();
 const COUNTER = counterStorage();
 const SECURITY = createSecurityContext(process.env);
+const rawFlushMs = Number(process.env.COUNTER_FLUSH_MS ?? 2000);
+const counterFlushMs =
+  Number.isInteger(rawFlushMs) && rawFlushMs >= 0 && rawFlushMs <= 30000
+    ? rawFlushMs
+    : 2000;
+const onCounterRequest = createCounterHandler({ flushIntervalMs: counterFlushMs });
 const counterBase = process.env.GRAPE_COUNTER_BASE || process.env.VITE_GRAPE_COUNTER_BASE;
 const env = {
   DESEOS,
@@ -45,14 +51,19 @@ const site = process.env.STATIC_DIR
 const baseHeaders = buildSecurityHeaders({ isHttps });
 const apiErrorHeaders = buildSecurityHeaders({ isHttps, isApi: true });
 
+// Purga horaria resiliente: un microcorte de Supabase nunca debe tumbar el servicio estático.
 async function cleanup() {
-  await DESEOS.purge();
-  setTimeout(cleanup, 3600000).unref();
+  try {
+    await DESEOS.purge();
+  } catch (error) {
+    console.error("[deseos] Error en purga programada (se reintentará en 1 h):", error?.message ?? error);
+  } finally {
+    setTimeout(cleanup, 3600000).unref();
+  }
 }
-// Si falla la purga, detener el servicio para que el supervisor avise y reinicie.
-await cleanup();
+void cleanup();
 
-setInterval(() => SECURITY.pruneAll(), 300000).unref();
+setInterval(() => SECURITY.pruneAll(), 60000).unref();
 
 const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -148,17 +159,24 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
   return site ? site(req, res) : res.writeHead(404, baseHeaders).end();
 });
 
-server.headersTimeout = 5000;
-server.requestTimeout = 10000;
-server.keepAliveTimeout = 5000;
+server.keepAliveTimeout = 30000;
+server.headersTimeout = 35000;
+server.requestTimeout = 15000;
 server.maxHeadersCount = 40;
-server.maxRequestsPerSocket = 100;
+server.maxRequestsPerSocket = 1000;
 
 server.listen(port, host);
 
+let shuttingDown = false;
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(1), 5000).unref();
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExit = setTimeout(() => process.exit(1), 5000);
+    forceExit.unref();
+    server.close(async () => {
+      await onCounterRequest.flush(COUNTER).catch(() => {});
+      process.exit(0);
+    });
   });
 }

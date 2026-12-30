@@ -27,6 +27,12 @@ function assertText(value) {
   return value;
 }
 
+function parseMaxConcurrent(value, fallback = 32) {
+  if (value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 200 ? n : fallback;
+}
+
 export function storage(env = process.env, request = fetch) {
   const { SUPABASE_URL, SUPABASE_SECRET_KEY, WISH_KEY } = env;
   if (!/^https:\/\/[a-z0-9.-]+\/?$/.test(SUPABASE_URL) ||
@@ -35,28 +41,38 @@ export function storage(env = process.env, request = fetch) {
     throw Error("Revisa SUPABASE_URL, SUPABASE_SECRET_KEY y WISH_KEY (32 bytes hex)");
   const endpoint = new URL("/rest/v1/deseos", SUPABASE_URL);
   const key = Buffer.from(WISH_KEY, "hex");
+  const maxConcurrent = parseMaxConcurrent(env.SUPABASE_MAX_CONCURRENT, 32);
+  let inflight = 0;
 
   async function query(method, filters, row) {
     if (method === "DELETE" && (!filters || Object.keys(filters).length === 0))
       throw Error("DELETE sin filtro bloqueado");
-    const url = new URL(endpoint);
-    url.search = new URLSearchParams(filters);
-    const headers = {
-      apikey: SUPABASE_SECRET_KEY,
-      "Content-Type": "application/json",
-    };
-    if (method === "POST" || method === "DELETE") {
-      headers.Prefer = "return=minimal";
+    if (inflight >= maxConcurrent) {
+      throw Error("Almacén temporalmente saturado");
     }
-    const response = await request(url, {
-      method, redirect: "error", signal: AbortSignal.timeout(10000),
-      headers,
-      body: row && JSON.stringify(row),
-    });
-    if (method === "POST" && response.status === 409 &&
-        (await response.json()).code === "23505") return false;
-    if (!response.ok) throw Error("Supabase HTTP " + response.status);
-    return method === "GET" ? response.json() : true;
+    inflight++;
+    try {
+      const url = new URL(endpoint);
+      url.search = new URLSearchParams(filters);
+      const headers = {
+        apikey: SUPABASE_SECRET_KEY,
+        "Content-Type": "application/json",
+      };
+      if (method === "POST" || method === "DELETE") {
+        headers.Prefer = "return=minimal";
+      }
+      const response = await request(url, {
+        method, redirect: "error", signal: AbortSignal.timeout(10000),
+        headers,
+        body: row && JSON.stringify(row),
+      });
+      if (method === "POST" && response.status === 409 &&
+          (await response.json()).code === "23505") return false;
+      if (!response.ok) throw Error("Supabase HTTP " + response.status);
+      return method === "GET" ? response.json() : true;
+    } finally {
+      inflight--;
+    }
   }
 
   return {
@@ -124,6 +140,25 @@ export function counterStorage(env = process.env, request = fetch) {
   }
   const tableEndpoint = new URL("/rest/v1/uvas_stats", SUPABASE_URL);
   const rpcEndpoint = new URL("/rest/v1/rpc/increment_uvas_count", SUPABASE_URL);
+  const rpcBatchEndpoint = new URL("/rest/v1/rpc/increment_uvas_count_by", SUPABASE_URL);
+  let batchRpcUnavailable = false;
+
+  async function incrementSingle() {
+    const response = await request(rpcEndpoint, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        apikey: SUPABASE_SECRET_KEY,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: "{}",
+    });
+    if (!response.ok) throw Error("Supabase HTTP " + response.status);
+    const payload = await response.json();
+    return parseNonNegativeInt(payload);
+  }
 
   return {
     async get() {
@@ -141,21 +176,48 @@ export function counterStorage(env = process.env, request = fetch) {
       if (rows.length === 0) return 0;
       return parseNonNegativeInt(rows[0]?.total);
     },
-    async increment() {
-      const response = await request(rpcEndpoint, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-        headers: {
-          apikey: SUPABASE_SECRET_KEY,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: "{}",
-      });
-      if (!response.ok) throw Error("Supabase HTTP " + response.status);
-      const payload = await response.json();
-      return parseNonNegativeInt(payload);
+    increment: incrementSingle,
+    async incrementBy(delta) {
+      if (!Number.isSafeInteger(delta) || delta < 1 || delta > 10000) {
+        throw Error("Incremento inválido");
+      }
+      if (delta === 1) return incrementSingle();
+      if (!batchRpcUnavailable) {
+        const response = await request(rpcBatchEndpoint, {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+          headers: {
+            apikey: SUPABASE_SECRET_KEY,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ p_delta: delta }),
+        });
+        if (response.ok) {
+          const payload = await response.json();
+          return parseNonNegativeInt(payload);
+        }
+        if (response.status !== 404) {
+          throw Error("Supabase HTTP " + response.status);
+        }
+        batchRpcUnavailable = true;
+        console.warn(
+          "[uvas] RPC increment_uvas_count_by no encontrada en Supabase; aplicando migración 20261230180000_uvas_stats_batch.sql se activa el modo por lotes.",
+        );
+      }
+      // Respaldo progresivo si la migración por lotes aún no se ha aplicado en Supabase.
+      let latest = 0;
+      for (let i = 0; i < delta; i += 4) {
+        const chunk = Math.min(4, delta - i);
+        const results = await Promise.all(
+          Array.from({ length: chunk }, () => incrementSingle()),
+        );
+        for (const n of results) {
+          if (n > latest) latest = n;
+        }
+      }
+      return latest;
     },
   };
 }
