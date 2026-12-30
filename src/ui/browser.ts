@@ -4,9 +4,9 @@ import "./style.css";
 import { finishes } from "../materials/shell";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
-import type { CapsuleActions } from "../application/ports";
+import type { CapsuleActions, CardDeliveryMode } from "../application/ports";
 import type { BackdropController } from "../scene/backdropTypes";
-import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
+import { clean, MESSAGE_LIMIT, validateWish, type Wish } from "../domain/wish";
 import { normalizeRevolutUrl } from "../domain/revolut";
 import {
   formatGrapeCount,
@@ -21,10 +21,16 @@ interface Preview {
   charge(power: number): void;
   reset(): void;
 }
+export interface CardPreviewBridge {
+  readonly supportsGalleryShare: boolean;
+  prepare(wish: Wish): Promise<string>;
+  clear(): void;
+}
 export function mount(
   app: CapsuleActions,
   model?: Preview,
   backdrop?: BackdropController,
+  cardPreview?: CardPreviewBridge,
 ) {
   const el = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById(id) as T;
@@ -399,6 +405,37 @@ export function mount(
     history.pushState(null, "", link.value);
     route();
   };
+  const cardBtn = el<HTMLButtonElement>("card");
+  const cardGalleryBtn = el<HTMLButtonElement>("card-gallery");
+  const cardStatus = document.getElementById("card-status");
+  const cardPreviewEl = document.getElementById("card-preview");
+  const cardPreviewImg = document.getElementById(
+    "card-preview-img",
+  ) as HTMLImageElement | null;
+  let revealedWish: Wish | undefined;
+  let previewTimer = 0;
+
+  function clearPreview() {
+    clearTimeout(previewTimer);
+    revealedWish = undefined;
+    cardPreview?.clear();
+    if (cardStatus) cardStatus.textContent = "";
+    if (cardPreviewEl) cardPreviewEl.hidden = true;
+    if (cardPreviewImg) cardPreviewImg.removeAttribute("src");
+  }
+
+  async function renderCardPreview(wish: Wish, navId: number) {
+    if (!cardPreview || !cardPreviewEl || !cardPreviewImg) return;
+    try {
+      const url = await cardPreview.prepare(wish);
+      if (navId !== navigation || !url) return;
+      cardPreviewImg.src = url;
+      cardPreviewEl.hidden = false;
+    } catch {
+      /* Los botones de descarga siguen funcionando aunque falle la miniatura. */
+    }
+  }
+
   const resetGesture = gesture(
     el("fruit"),
     open,
@@ -413,6 +450,7 @@ export function mount(
     () => {
       const received = app.reveal();
       if (!received) return;
+      revealedWish = received;
       document.body.classList.add("revealed");
       for (const id of ["intro", "open", "hold", "fallback"])
         el(id).hidden = true;
@@ -431,7 +469,12 @@ export function mount(
       });
       el("result").hidden = false;
       setTable(received.background ?? 0);
-      el("card").focus({ preventScroll: true });
+      cardGalleryBtn.focus({ preventScroll: true });
+      // Pre-genera la tarjeta 3D tras el arranque de la explosión para descargas y galería instantáneas.
+      clearTimeout(previewTimer);
+      previewTimer = window.setTimeout(() => {
+        if (current === navigation) void renderCardPreview(received, current);
+      }, 240);
     },
   );
   async function route() {
@@ -441,6 +484,7 @@ export function mount(
     participate.checked = false;
     resetPow();
     resetGesture();
+    clearPreview();
     model?.reset();
     backdrop?.setCharge(0);
     const result = await app.receive(location.hash);
@@ -474,19 +518,41 @@ export function mount(
     history.pushState(null, "", location.pathname);
     route();
   };
-  const cardBtn = el<HTMLButtonElement>("card");
-  const cardStatus = document.getElementById("card-status");
   let savingCard = false;
-  cardBtn.onclick = async () => {
+  async function handleCardAction(
+    mode: CardDeliveryMode,
+    trigger: HTMLButtonElement,
+  ) {
     if (savingCard) return;
     savingCard = true;
-    cardBtn.setAttribute("aria-busy", "true");
-    if (cardStatus) cardStatus.textContent = "Generando tu tarjeta 3D…";
+    trigger.setAttribute("aria-busy", "true");
+    if (cardStatus) {
+      cardStatus.textContent =
+        mode === "gallery"
+          ? "Preparando tu tarjeta 3D para compartir en Instagram…"
+          : "Guardando tu tarjeta 3D en Descargas…";
+    }
     try {
-      await app.saveCard();
+      if (mode === "gallery" && cardPreview && !cardPreview.supportsGalleryShare) {
+        if (revealedWish && cardPreviewEl?.hidden) {
+          await renderCardPreview(revealedWish, navigation);
+        }
+        cardPreviewEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (cardStatus) {
+          cardStatus.textContent =
+            "Pulsa «Guardar en Descargas» o mantén pulsada la imagen de abajo para guardarla en tu Galería y subirla a tu Story de Instagram.";
+        }
+        return;
+      }
+      await app.saveCard(mode);
+      if (revealedWish && cardPreviewEl?.hidden) {
+        void renderCardPreview(revealedWish, navigation);
+      }
       if (cardStatus) {
         cardStatus.textContent =
-          "Tarjeta 3D lista. Sube la imagen descargada a tu historia de Instagram.";
+          mode === "gallery"
+            ? "Elige Instagram Stories para compartirla o «Guardar imagen» para guardarla en tu Galería."
+            : "Imagen guardada en Descargas (uva-2027-story.png). Ya puedes subirla a tu historia de Instagram.";
       }
     } catch {
       const msg = "No se pudo guardar la tarjeta. Vuelve a intentarlo.";
@@ -494,13 +560,13 @@ export function mount(
       notify(msg);
     } finally {
       savingCard = false;
-      cardBtn.removeAttribute("aria-busy");
+      trigger.removeAttribute("aria-busy");
     }
-  };
-  window.addEventListener("hashchange", () => {
-    if (cardStatus) cardStatus.textContent = "";
-    void route();
-  });
+  }
+  cardBtn.onclick = () => void handleCardAction("download", cardBtn);
+  cardGalleryBtn.onclick = () =>
+    void handleCardAction("gallery", cardGalleryBtn);
+  window.addEventListener("hashchange", route);
   route();
   return activate2DFallback;
 }
