@@ -37,7 +37,7 @@ function fixture() {
 }
 test("Valida y normaliza antes de invocar el codificador", () => {
   const { app, calls } = fixture();
-  for (const message of ["", " ", "a".repeat(141)])
+  for (const message of ["", " ", "a".repeat(401)])
     assert.throws(() => app.create({ ...wish, message }));
   assert.equal(
     app.create({ ...wish, message: " Feliz   año " }),

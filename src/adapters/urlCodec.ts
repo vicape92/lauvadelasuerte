@@ -31,13 +31,13 @@ export function encode(w: Wish) {
   );
 }
 export function decode(hash: string): Wish {
-  if (!/^#u=[\w-]{1,2048}$/.test(hash)) throw Error("Enlace");
+  if (!/^#u=[\w-]{1,3072}$/.test(hash)) throw Error("Enlace");
   const data = Uint8Array.from(
     atob(hash.slice(3).replaceAll("-", "+").replaceAll("_", "/")),
     (c) => c.charCodeAt(0),
   );
-  const raw = inflateSync(data, { out: new Uint8Array(1536) });
-  if (raw.length >= 1536) throw Error("Límite");
+  const raw = inflateSync(data, { out: new Uint8Array(2048) });
+  if (raw.length >= 2048) throw Error("Límite");
   return parse(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)),
   );

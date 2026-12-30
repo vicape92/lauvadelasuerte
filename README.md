@@ -1,6 +1,6 @@
 # La Uva de la Suerte · 2027
 
-Crea una uva 3D con un mensaje de Año Nuevo y comparte el enlace sin cuentas ni servidor de aplicación. Quien lo recibe puede girar la uva, abrirla y guardar una tarjeta vertical.
+Crea una uva 3D con un mensaje de Año Nuevo y comparte el enlace sin cuentas. Quien lo recibe puede girar la uva, abrirla y guardar una tarjeta vertical.
 
 ![La Uva de la Suerte](public/og-image.png)
 
@@ -20,7 +20,7 @@ npm run build
 npm run preview
 ```
 
-Publica **el contenido de dist/** en la raíz de la web. En Cloudflare Pages, por ejemplo, configura Node 24, el comando de compilación `npm run build` y la salida `dist`. Asocia lauvadelasuerte.es y activa HTTPS. No hace falta configurar redirecciones SPA. Prueba los enlaces desde el dominio definitivo, ya que cada enlace conserva el origen desde el que se crea. Las etiquetas sociales apuntan al dominio de producción.
+Para usar solo la interfaz, publica **el contenido de dist/** en la raíz de la web. En Cloudflare Pages, por ejemplo, configura Node 24, el comando de compilación `npm run build` y la salida `dist`. Asocia lauvadelasuerte.es y activa HTTPS. No hace falta configurar redirecciones SPA. Prueba los enlaces desde el dominio definitivo, ya que cada enlace conserva el origen desde el que se crea. Las etiquetas sociales apuntan al dominio de producción.
 
 ## Configuración
 
@@ -48,8 +48,8 @@ El dominio no depende de la aplicación. La aplicación solo importa el dominio 
 ## Uso y privacidad
 
 - Mantén pulsado durante 800 ms, toca dos veces o enfoca el botón de apertura y pulsa Intro o Espacio. El arrastre cancela la pulsación.
-- El mensaje admite hasta 140 unidades UTF-16 y cada nombre hasta 30.
-- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis y el 2 Campanadas. Los enlaces de la versión 1 siguen abriéndose con Lavanda. Los límites de longitud siguen maxlength de HTML, en unidades UTF-16. El texto se normaliza y se muestra como texto plano.
+- El mensaje admite hasta 400 puntos de código Unicode y cada nombre hasta 30 unidades UTF-16.
+- `src/adapters/urlCodec.ts` usa JSON [2, material, de, para, mensaje, fondo], UTF-8, DEFLATE y Base64URL. Los materiales van del 0 al 4 en el orden del selector. El fondo 0 es Lavanda, el 1 Brindis y el 2 Campanadas. Los enlaces de la versión 1 siguen abriéndose con Lavanda. El texto se normaliza y se muestra como texto plano.
 - No hay cifrado ni autenticación. Cualquiera que tenga el enlace puede leer, modificar o reenviar el contenido. El fragmento no viaja al servidor en la petición HTTP. No incluyas información sensible.
 
 ## Validación antes de publicar
@@ -59,3 +59,13 @@ Prueba Safari iOS, Chrome Android y WhatsApp en equipos reales. Comprueba el tec
 ## Compartir en redes
 
 Al crear una uva o abrir un mensaje se ofrecen cuatro botones para compartir el enlace completo. WhatsApp, Facebook y X abren sus interfaces para preparar la publicación. Comprueba que se conserva el fragmento #u= al enviar, porque algunas aplicaciones reescriben los enlaces. Instagram copia el enlace y permite abrir Instagram para pegarlo en un mensaje o una historia. Si el portapapeles no está disponible aparece un campo seleccionable. Para enviar la imagen con el mensaje ya visible, usa Compartir / Guardar tarjeta. Los iconos son SVG locales y no se cargan SDK de redes sociales.
+
+## Registro privado de deseos
+
+Despliega desde la raíz del repositorio con la integración Git de Cloudflare Pages para incluir `functions/api/deseos.js`. Crea un bucket R2 privado sin dominio público, vincúlalo a Pages con el nombre `DESEOS` y vuelve a desplegar. Usa otro bucket para pruebas. Vite y la publicación estática por sí solos no ejecutan la función.
+
+Al crear el enlace se envía el texto a POST /api/deseos, incluso si se cancela la compartición. Abrir, copiar y reenviar no generan registros adicionales. El navegador puede compartir aunque falle el registro. Comprueba el estado 204 en la pestaña Red y el objeto en R2. Un 503 indica un problema de almacenamiento.
+
+Cada objeto de deseos/ contiene una línea UTF-8 terminada en LF. Para obtener un único archivo, descarga ese prefijo en una carpeta privada vacía y ejecuta desde ella `find . -name '*.txt' -exec cat {} + > ../deseos.txt`. El orden es arbitrario. Mantén la exportación fuera de la web y del repositorio.
+
+La función no guarda IP, cookies, enlace ni campos de nombres. El propio texto puede identificar a alguien. Revisa los registros técnicos del proveedor, limita la frecuencia de peticiones a la ruta y configura la caducidad de objetos en R2 según el plazo de conservación elegido.

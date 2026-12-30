@@ -1,3 +1,4 @@
+export const MESSAGE_LIMIT = 400;
 export type Wish = Readonly<{
   material: number;
   background?: number;
@@ -29,7 +30,7 @@ export function validateWish(input: Wish): Wish {
     (s, i) => {
       if (
         typeof s !== "string" ||
-        s.length > (i === 2 ? 140 : 30) ||
+        (i === 2 ? Array.from(s).length > MESSAGE_LIMIT : s.length > 30) ||
         /[\ud800-\udfff]/u.test(s)
       )
         throw Error("Texto");
