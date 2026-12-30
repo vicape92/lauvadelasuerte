@@ -503,6 +503,27 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
       max: parsePositiveInt(env.RATE_LIMIT_STATIC_1M, 180, { min: 10, max: 10000 }),
       now,
     }),
+    counterReadIp: createRateLimiter({
+      windowMs: 60 * 1000,
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_GET_1M, 60, { min: 5, max: 10000 }),
+      now,
+    }),
+    counterWriteIp: createRateLimiter({
+      windowMs: 10 * 60 * 1000,
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_10M, 10, { min: 1, max: 1000 }),
+      now,
+    }),
+    counterWriteDaily: createRateLimiter({
+      windowMs: 24 * 60 * 60 * 1000,
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_24H, 30, { min: 1, max: 10000 }),
+      now,
+    }),
+    counterWriteGlobal: createRateLimiter({
+      windowMs: 60 * 1000,
+      max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_GLOBAL_1M, 120, { min: 1, max: 100000 }),
+      maxBuckets: 4,
+      now,
+    }),
   };
 
   const dedupe = createDedupeTracker({

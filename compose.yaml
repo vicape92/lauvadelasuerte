@@ -13,7 +13,8 @@ services:
     environment:
       SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.victorcastro.es}"
       RANKING_ENABLED: "${RANKING_ENABLED:-false}"
-      BUYMEACOFFEE_URL: "${VITE_BUYMEACOFFEE_URL:-}"
+      REVOLUT_URL: "${REVOLUT_URL:-${VITE_REVOLUT_URL:-}}"
+      GRAPE_COUNTER_BASE: "${GRAPE_COUNTER_BASE:-${VITE_GRAPE_COUNTER_BASE:-0}}"
       SUPABASE_URL: "${SUPABASE_URL:?}"
       SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:?}"
       WISH_KEY: "${WISH_KEY:?}"

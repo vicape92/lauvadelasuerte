@@ -107,3 +107,55 @@ export function storage(env = process.env, request = fetch) {
     },
   };
 }
+
+function parseNonNegativeInt(value) {
+  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) {
+    throw Error("Contador inválido");
+  }
+  return n;
+}
+
+export function counterStorage(env = process.env, request = fetch) {
+  const { SUPABASE_URL, SUPABASE_SECRET_KEY } = env;
+  if (!/^https:\/\/[a-z0-9.-]+\/?$/.test(SUPABASE_URL) ||
+      !SUPABASE_SECRET_KEY?.startsWith("sb_secret_")) {
+    throw Error("Revisa SUPABASE_URL y SUPABASE_SECRET_KEY");
+  }
+  const tableEndpoint = new URL("/rest/v1/uvas_stats", SUPABASE_URL);
+  const rpcEndpoint = new URL("/rest/v1/rpc/increment_uvas_count", SUPABASE_URL);
+
+  return {
+    async get() {
+      const url = new URL(tableEndpoint);
+      url.search = new URLSearchParams({ id: "eq.1", select: "total" });
+      const response = await request(url, {
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+        headers: { apikey: SUPABASE_SECRET_KEY, Accept: "application/json" },
+      });
+      if (!response.ok) throw Error("Supabase HTTP " + response.status);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw Error("Respuesta de contador inválida");
+      if (rows.length === 0) return 0;
+      return parseNonNegativeInt(rows[0]?.total);
+    },
+    async increment() {
+      const response = await request(rpcEndpoint, {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+        headers: {
+          apikey: SUPABASE_SECRET_KEY,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: "{}",
+      });
+      if (!response.ok) throw Error("Supabase HTTP " + response.status);
+      const payload = await response.json();
+      return parseNonNegativeInt(payload);
+    },
+  };
+}

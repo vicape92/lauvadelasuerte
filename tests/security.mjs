@@ -411,7 +411,7 @@ test("Cabeceras de seguridad y static.js aplican CSP estricto sin unsafe-inline 
   await writeFile(join(dir, "index.html"), '<html lang="es"><body>ok</body></html>');
   await writeFile(join(dir, "og-image.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
-  // URL de BuyMeACoffee maliciosa se descarta en lugar de inyectarse.
+  // URL de Revolut maliciosa se descarta en lugar de inyectarse.
   const handler = await loadSite(dir, "true", 'javascript:alert(1)" onclick="x', origin);
   const capture = (req) => {
     let status = 0;
@@ -432,7 +432,7 @@ test("Cabeceras de seguridad y static.js aplican CSP estricto sin unsafe-inline 
 
   const indexRes = capture({ method: "GET", url: "/" });
   assert.equal(indexRes.status, 200);
-  assert.ok(indexRes.body.includes('data-coffee=""'));
+  assert.ok(indexRes.body.includes('data-revolut=""'));
   assert.equal(indexRes.headers["X-Frame-Options"], "DENY");
   assert.equal(indexRes.headers["Cross-Origin-Resource-Policy"], "same-origin");
 

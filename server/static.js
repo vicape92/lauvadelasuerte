@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { buildSecurityHeaders } from "./security.js";
+import { normalizeRevolutUrl } from "../src/domain/revolut.ts";
+import { parseCounterBase } from "../src/domain/counter.ts";
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -12,15 +14,13 @@ const types = {
   ".png": "image/png",
 };
 
-const COFFEE_RE = /^https:\/\/(www\.)?buymeacoffee\.com\/[\w.-]+\/?$/;
 const CROSS_ORIGIN_ASSETS = new Set(["/og-image.png", "/favicon.svg"]);
 
 // La aplicación compilada ocupa alrededor de 1 MB. Solo se exponen sus archivos.
-export async function loadSite(dir, ranking, coffee, origin) {
+export async function loadSite(dir, ranking, revolut, origin, counterBase = 0) {
   const isHttps = origin.startsWith("https://");
-  const safeCoffee = coffee && COFFEE_RE.test(coffee.trim()) && !coffee.includes("TU_USUARIO")
-    ? coffee.trim()
-    : "";
+  const safeRevolut = normalizeRevolutUrl(revolut);
+  const safeCounterBase = parseCounterBase(counterBase);
   const files = new Map();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -31,7 +31,8 @@ export async function loadSite(dir, ranking, coffee, origin) {
     let data = await readFile(path);
     if (url === "/index.html") {
       const config = 'data-ranking="' + (ranking === "true") +
-        '" data-coffee="' + encodeURIComponent(safeCoffee) + '"';
+        '" data-revolut="' + encodeURIComponent(safeRevolut) +
+        '" data-counter-base="' + safeCounterBase + '"';
       data = Buffer.from(data.toString()
         .replaceAll("https://lauvadelasuerte.es/", origin + "/")
         .replace("<html ", "<html " + config + " "));

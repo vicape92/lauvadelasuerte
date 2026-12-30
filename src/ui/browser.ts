@@ -6,6 +6,12 @@ import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
 import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
+import { normalizeRevolutUrl } from "../domain/revolut";
+import {
+  formatGrapeCount,
+  grapeCountLabel,
+  parseCounterBase,
+} from "../domain/counter";
 import { requestAndSolveChallenge, type SolvedPow } from "../adapters/pow";
 import { createWelcomeTracker, enableLightDismissFallback } from "./welcome";
 interface Preview {
@@ -78,21 +84,61 @@ export function mount(app: CapsuleActions, model?: Preview) {
     .querySelectorAll<HTMLButtonElement>(".close")
     .forEach((b) => (b.onclick = () => b.closest("dialog")!.close()));
   const config = document.documentElement.dataset;
-  const coffee = config.coffee === undefined
-    ? import.meta.env.VITE_BUYMEACOFFEE_URL?.trim()
-    : decodeURIComponent(config.coffee).trim();
-  if (
-    coffee &&
-    /^https:\/\/(www\.)?buymeacoffee\.com\/[\w.-]+\/?$/.test(coffee) &&
-    !coffee.includes("TU_USUARIO")
-  ) {
-    document.querySelectorAll<HTMLAnchorElement>(".coffee").forEach((a) => {
-      a.href = coffee;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.hidden = false;
-    });
+  let rawRevolut: string | undefined;
+  if (config.revolut === undefined) {
+    rawRevolut = import.meta.env.VITE_REVOLUT_URL;
+  } else {
+    try {
+      rawRevolut = decodeURIComponent(config.revolut);
+    } catch {
+      rawRevolut = "";
+    }
   }
+  const revolutUrl = normalizeRevolutUrl(rawRevolut);
+  if (revolutUrl) {
+    document
+      .querySelectorAll<HTMLAnchorElement>(".donate, .donate-icon")
+      .forEach((a) => {
+        a.href = revolutUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.hidden = false;
+      });
+  }
+  const counterEl = el("grape-counter");
+  const countNumEl = el("grape-count");
+  const countLabelEl = el("grape-count-label");
+  let displayedGrapes = parseCounterBase(
+    config.counterBase ?? import.meta.env.VITE_GRAPE_COUNTER_BASE,
+  );
+  function renderGrapeCounter(total: number) {
+    countNumEl.textContent = formatGrapeCount(total);
+    countLabelEl.textContent = grapeCountLabel(total);
+    counterEl.hidden = false;
+  }
+  renderGrapeCounter(displayedGrapes);
+  void (async () => {
+    try {
+      const response = await fetch("/api/uvas", {
+        method: "GET",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { count?: unknown };
+      if (
+        typeof data.count === "number" &&
+        Number.isSafeInteger(data.count) &&
+        data.count >= 0
+      ) {
+        displayedGrapes = Math.max(displayedGrapes, data.count);
+        renderGrapeCounter(displayedGrapes);
+      }
+    } catch {
+      /* En desarrollo local sin servidor se mantiene el valor base. */
+    }
+  })();
   const buttons = finishes.map(([short, name, gradient], i) => {
     const b = document.createElement("button"),
       orb = document.createElement("i");
@@ -190,6 +236,35 @@ export function mount(app: CapsuleActions, model?: Preview) {
     } finally {
       creating = false;
     }
+    const hpValue = honeypot?.value.trim() ?? "";
+    displayedGrapes += 1;
+    renderGrapeCounter(displayedGrapes);
+    void (async () => {
+      try {
+        const headers: Record<string, string> = { "X-Grape-Created": "1" };
+        if (hpValue) headers["X-Hp"] = hpValue;
+        const response = await fetch("/api/uvas", {
+          method: "POST",
+          headers,
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          redirect: "error",
+          keepalive: true,
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as { count?: unknown };
+        if (
+          typeof data.count === "number" &&
+          Number.isSafeInteger(data.count) &&
+          data.count >= 0
+        ) {
+          displayedGrapes = Math.max(displayedGrapes, data.count);
+          renderGrapeCounter(displayedGrapes);
+        }
+      } catch {
+        /* El enlace sigue funcionando aunque el contador no responda. */
+      }
+    })();
     el("copy").textContent = "Copiar enlace";
     const receipt = el("receipt");
     receipt.hidden = true;
@@ -198,7 +273,6 @@ export function mount(app: CapsuleActions, model?: Preview) {
       const powTask = pendingPow;
       pendingPow = undefined;
       powController = undefined;
-      const hpValue = honeypot?.value.trim() ?? "";
       const code = crypto.randomUUID();
       const field = el<HTMLInputElement>("withdraw-code");
       field.value = code;
