@@ -1,11 +1,16 @@
 import { capsule } from "./application/capsule";
-import { mount } from "./ui/browser";
+import { mount, type CardPreviewBridge } from "./ui/browser";
 import { scene } from "./scene";
 import { createBackdrop } from "./scene/backdrop";
 import type { BackdropController } from "./scene/backdropTypes";
+import type { Wish } from "./domain/wish";
 import * as sound from "./audio";
 import * as codec from "./adapters/urlCodec";
-import { makeCard, shareCard } from "./adapters/cardGenerator";
+import {
+  canShareImageFile,
+  makeCard,
+  shareCard,
+} from "./adapters/cardGenerator";
 
 let model: ReturnType<typeof scene> | undefined;
 let backdrop: BackdropController | undefined;
@@ -27,6 +32,64 @@ try {
 } catch (error) {
   console.warn(error);
 }
+
+// Cache the generated 3D Story PNG per revealed wish so iOS/Android Web Share
+// fires synchronously on tap (preserving user activation) and repeated saves are instant.
+let cachedKey = "";
+let cachedFile: File | undefined;
+let cachedUrl: string | undefined;
+let pendingKey = "";
+let pendingCard: Promise<File> | undefined;
+
+function wishKey(w: Wish): string {
+  return `${w.material}|${w.background ?? 0}|${w.to}|${w.from}|${w.message}`;
+}
+
+function clearCardCache() {
+  cachedKey = "";
+  cachedFile = undefined;
+  pendingKey = "";
+  pendingCard = undefined;
+  if (cachedUrl) {
+    URL.revokeObjectURL(cachedUrl);
+    cachedUrl = undefined;
+  }
+}
+
+async function getOrCreateCardFile(wish: Wish): Promise<File> {
+  const key = wishKey(wish);
+  if (cachedFile && cachedKey === key) return cachedFile;
+  if (pendingCard && pendingKey === key) return pendingCard;
+  pendingKey = key;
+  const task = makeCard(wish, model?.capture, backdrop?.captureCard).then(
+    (file) => {
+      if (pendingKey === key) {
+        if (cachedUrl) URL.revokeObjectURL(cachedUrl);
+        cachedKey = key;
+        cachedFile = file;
+        cachedUrl = URL.createObjectURL(file);
+        pendingCard = undefined;
+      }
+      return file;
+    },
+    (err) => {
+      if (pendingKey === key) pendingCard = undefined;
+      throw err;
+    },
+  );
+  pendingCard = task;
+  return task;
+}
+
+const cardPreview: CardPreviewBridge = {
+  supportsGalleryShare: canShareImageFile(),
+  async prepare(wish) {
+    await getOrCreateCardFile(wish);
+    return cachedUrl ?? "";
+  },
+  clear: clearCardCache,
+};
+
 const app = capsule({
   codec,
   links: {
@@ -40,11 +103,15 @@ const app = capsule({
     },
   },
   cards: {
-    async share(wish) {
-      await shareCard(
-        await makeCard(wish, model?.capture, backdrop?.captureCard),
-      );
+    async share(wish, mode) {
+      const key = wishKey(wish);
+      // Use already-cached file immediately without awaiting if pre-generated
+      const file =
+        cachedFile && cachedKey === key
+          ? cachedFile
+          : await getOrCreateCardFile(wish);
+      await shareCard(file, mode ?? "download");
     },
   },
 });
-onBackdropContextLost = mount(app, model, backdrop);
+onBackdropContextLost = mount(app, model, backdrop, cardPreview);

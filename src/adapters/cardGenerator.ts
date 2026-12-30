@@ -206,25 +206,58 @@ export async function makeCard(
   );
 }
 
-export async function shareCard(file: File): Promise<"shared" | "downloaded" | "aborted"> {
-  if (navigator.canShare?.({ files: [file] })) {
+export function canShareImageFile(): boolean {
+  if (typeof navigator === "undefined" || !navigator.canShare || !navigator.share) {
+    return false;
+  }
+  try {
+    const probe = new File([new Uint8Array(1)], "uva.png", { type: "image/png" });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Forces a direct PNG download into the browser / phone Downloads folder
+ * without opening the OS share sheet.
+ */
+export function downloadCard(file: File): "downloaded" {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return "downloaded";
+}
+
+/**
+ * Opens the native mobile share sheet with ONLY `{ files: [file] }` (no extra text/url)
+ * so iOS Safari displays "Guardar imagen" (direct to Photos/Gallery) and Android surfaces
+ * Instagram Stories & Gallery apps. Falls back to direct download if unsupported.
+ */
+export async function saveToGalleryOrShare(
+  file: File,
+): Promise<"shared" | "downloaded" | "aborted"> {
+  if (navigator.canShare?.({ files: [file] }) && navigator.share) {
     try {
-      await navigator.share({
-        files: [file],
-        title: "Mi Uva de la Suerte 2027",
-        text: "Mi tarjeta 3D de La Uva de la Suerte para compartir en Stories 🍇✨",
-      });
+      await navigator.share({ files: [file] });
       return "shared";
     } catch (e) {
       if ((e as Error).name === "AbortError") return "aborted";
     }
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  return "downloaded";
+  return downloadCard(file);
+}
+
+export async function shareCard(
+  file: File,
+  mode: "download" | "gallery" = "download",
+): Promise<"shared" | "downloaded" | "aborted"> {
+  if (mode === "gallery") return saveToGalleryOrShare(file);
+  return downloadCard(file);
 }

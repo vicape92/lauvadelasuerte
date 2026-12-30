@@ -78,6 +78,16 @@
         <symbol id="download" viewBox="0 0 24 24">
           <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16" />
         </symbol>
+        <symbol id="gallery" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="m21 16-5.2-5.2a1.5 1.5 0 0 0-2.1 0L6 18.5" />
+        </symbol>
+        <symbol id="ig-story" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4.25" />
+          <circle cx="17.5" cy="6.5" r=".45" />
+        </symbol>
       </defs>
     </svg>
     <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -208,20 +218,40 @@
           <p class="story-kicker">
             <span aria-hidden="true">✦</span> Tarjeta 3D vertical (9:16) · Lista para <span lang="en">Stories</span>
           </p>
-          <h2 class="story-title">Compártela en tu <span lang="en">Story</span> de Instagram</h2>
+          <h2 class="story-title">Guárdala y súbela a tu <span lang="en">Story</span> de Instagram</h2>
           <p id="card-hint" class="story-hint">
-            Descarga tu tarjeta 3D en formato vertical lista para subir directamente a tu historia de Instagram o guardarla de recuerdo.
+            Descarga el archivo PNG en Descargas o guárdalo directamente en la Galería de tu móvil para compartirlo en tu historia de Instagram.
           </p>
-          <button
-            type="button"
-            class="story-btn"
-            id="card"
-            aria-describedby="card-hint"
-          >
-            <svg aria-hidden="true"><use href="#download" /></svg>
-            <span>Descargar tarjeta para <span lang="en">Story</span> de Instagram</span>
-          </button>
+          <div class="story-actions">
+            <button
+              type="button"
+              class="story-btn"
+              id="card-gallery"
+              aria-describedby="card-hint"
+            >
+              <svg aria-hidden="true"><use href="#ig-story" /></svg>
+              <span>Compartir en Instagram</span>
+            </button>
+            <button
+              type="button"
+              class="story-gallery-btn"
+              id="card"
+              aria-describedby="card-hint"
+            >
+              <svg aria-hidden="true"><use href="#download" /></svg>
+              <span>Guardar en Descargas</span>
+            </button>
+          </div>
           <p id="card-status" class="story-status" role="status" aria-live="polite"></p>
+          <figure id="card-preview" class="story-preview" hidden>
+            <img
+              id="card-preview-img"
+              alt="Tarjeta 3D vertical de tu deseo para 2027 lista para guardar en la galería o subir a tu historia de Instagram"
+            />
+            <figcaption>
+              ¿En iPhone o desde WhatsApp/Instagram? Mantén pulsada la imagen para guardarla directamente en Fotos o Galería.
+            </figcaption>
+          </figure>
         </div>
         <div class="social" id="resend"></div>
         <button id="new" class="primary">Envía tu propia uva</button

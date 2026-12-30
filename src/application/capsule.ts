@@ -32,10 +32,11 @@ export function capsule(ports: CapsulePorts): CapsuleActions {
       ports.effects.open();
       return wish;
     },
-    async saveCard() {
+    async saveCard(mode) {
       if (state.mode !== "revealed")
         throw Error("Abre la uva antes de compartir la tarjeta");
-      await ports.cards.share(state.wish);
+      if (mode === undefined) await ports.cards.share(state.wish);
+      else await ports.cards.share(state.wish, mode);
     },
   };
 }
