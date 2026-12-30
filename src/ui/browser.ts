@@ -70,7 +70,10 @@ export function mount(app: CapsuleActions, model?: Preview) {
   document
     .querySelectorAll<HTMLButtonElement>(".close")
     .forEach((b) => (b.onclick = () => b.closest("dialog")!.close()));
-  const coffee = import.meta.env.VITE_BUYMEACOFFEE_URL?.trim();
+  const config = document.documentElement.dataset;
+  const coffee = config.coffee === undefined
+    ? import.meta.env.VITE_BUYMEACOFFEE_URL?.trim()
+    : decodeURIComponent(config.coffee).trim();
   if (
     coffee &&
     /^https:\/\/(www\.)?buymeacoffee\.com\/[\w.-]+\/?$/.test(coffee) &&
@@ -108,7 +111,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
     model?.set(material, clean(message.value));
   }
   const participate = el<HTMLInputElement>("participate");
-  const enabled = import.meta.env.VITE_RANKING_ENABLED === "true";
+  const enabled = (config.ranking ?? import.meta.env.VITE_RANKING_ENABLED) === "true";
   el("ranking").hidden = !enabled;
   message.oninput = () => {
     participate.checked = false;

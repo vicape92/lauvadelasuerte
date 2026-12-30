@@ -4,6 +4,47 @@ Crea una uva 3D con un mensaje de Año Nuevo y comparte el enlace sin cuentas. Q
 
 ![La Uva de la Suerte](public/og-image.png)
 
+## Arcane y Caddy existente
+
+El proyecto Compose contiene un único servicio. Node sirve la web y la API desde el mismo puerto interno. Caddy termina HTTPS y se comunica con la aplicación por una red Docker externa. No hay puertos publicados en el host.
+
+1. En Arcane consulta la red Docker de Caddy. Debe ser una red definida por el usuario con resolución DNS entre contenedores. También puedes verla con `docker inspect --format '{{json .NetworkSettings.Networks}}' caddy` sustituyendo el nombre del contenedor si procede.
+2. En Arcane crea un proyecto desde Git con `https://github.com/vicape92/lauvadelasuerte.git`, la rama que contiene estos cambios y `compose.yaml` en la raíz. El contexto de construcción debe incluir el repositorio completo. Si usas un proyecto local, clona primero el repositorio en el directorio del proyecto.
+3. Configura las variables del proyecto y ejecuta la construcción y el despliegue. Para nuevas versiones, vuelve a construir la imagen. Cambiar solo estas variables requiere recrear el contenedor.
+
+| Variable | Valor predeterminado | Uso |
+| --- | --- | --- |
+| CADDY_NETWORK | caddy | Nombre exacto de la red externa de Caddy |
+| SITE_ORIGIN | https://lauvadelasuerte.es | Origen HTTPS canónico sin barra final para validar POST y DELETE |
+| RANKING_ENABLED | false | Activa con true el formulario y la escritura tras verificar privacidad, copias y protección contra abuso |
+| VITE_BUYMEACOFFEE_URL | vacío | Enlace público de apoyo opcional |
+
+En Docker, RANKING_ENABLED controla la web y la API en tiempo de ejecución. VITE_RANKING_ENABLED solo se usa con Vite fuera de Docker. El cierre de la convocatoria mantiene la purga y la retirada.
+
+Añade al Caddyfile existente, o integra las directivas si ya hay un bloque para el dominio:
+
+```caddyfile
+lauvadelasuerte.es {
+    encode zstd gzip
+    reverse_proxy lauvadelasuerte:8787
+}
+```
+
+Si www también apunta al VPS, puedes añadir:
+
+```caddyfile
+www.lauvadelasuerte.es {
+    redir https://lauvadelasuerte.es{uri} permanent
+}
+```
+
+Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl -I https://lauvadelasuerte.es/healthz` (204) y `curl -I https://lauvadelasuerte.es/privacidad.html` (200). Si Caddy responde 502, verifica la red común y el nombre del servicio. No uses localhost como destino desde el contenedor de Caddy. Evita registrar cabeceras privadas y cuerpos en el proxy. Aplica límites de frecuencia en el perímetro antes de abrir el ranking.
+
+La imagen final usa Google Distroless Node.js 24 nonroot, UID/GID 65532, sin shell y con sistema de archivos de solo lectura. Las imágenes base están fijadas por digest. Actualiza periódicamente esos digest y reconstruye para incorporar parches. La compilación usa npm y ejecuta las pruebas en una etapa independiente.
+
+El volumen de Compose `deseos` se monta en `/var/lib/lauva`. Mantén el nombre del proyecto y el volumen al actualizar. Evita borrarlo al recrear el servicio. Una instalación anterior fuera de Docker necesita migrar los datos por separado, conservando las fechas de modificación y dando acceso al UID 65532. Excluye el volumen de copias persistentes que excedan la retención. Las instrucciones de systemd y Nginx de más abajo solo corresponden a instalaciones sin Docker.
+
+
 ## Desarrollo local
 
 Usa Node 24 LTS y npm. Desde la carpeta del proyecto ejecuta
@@ -64,7 +105,7 @@ Al crear una uva o abrir un mensaje se ofrecen cuatro botones para compartir el 
 
 La interfaz y la función de escritura están desactivadas por defecto para el ranking. El enlace funciona localmente. La página /privacidad.html permite ejercer la retirada incluso después del cierre.
 
-### Despliegue en Contabo
+### Despliegue en Contabo sin Docker
 
 Usa Node 24, un usuario dedicado sin privilegios y un directorio privado en la UE. Desde la raíz del proyecto ejecuta `node server/index.js` bajo un supervisor con reinicio automático. No hacen falta dependencias de npm para el proceso del servidor. Ejemplo de unidad systemd adaptando rutas y usuario:
 
