@@ -7,6 +7,7 @@ import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
 import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
 import { requestAndSolveChallenge, type SolvedPow } from "../adapters/pow";
+import { createWelcomeTracker, enableLightDismissFallback } from "./welcome";
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
@@ -21,7 +22,20 @@ export function mount(app: CapsuleActions, model?: Preview) {
     to = el<HTMLInputElement>("to");
   const link = el<HTMLInputElement>("link"),
     share = el<HTMLDialogElement>("share"),
+    welcome = el<HTMLDialogElement>("welcome"),
     open = el<HTMLButtonElement>("open");
+  let storage: Storage | null = null;
+  try {
+    storage = window.localStorage;
+  } catch {
+    storage = null;
+  }
+  const welcomeTracker = createWelcomeTracker(storage);
+  enableLightDismissFallback();
+  welcome.addEventListener("close", () => {
+    welcomeTracker.markSeen();
+    welcome.returnValue = "";
+  });
   let material = 0;
   const theme = el<HTMLSelectElement>("theme");
   const setTable = applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
@@ -296,6 +310,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
   async function route() {
     const current = ++navigation;
     share.close();
+    if (welcome.open) welcome.close();
     participate.checked = false;
     resetPow();
     resetGesture();
@@ -303,7 +318,8 @@ export function mount(app: CapsuleActions, model?: Preview) {
     const result = await app.receive(location.hash);
     if (current !== navigation) return;
     const received = result.mode === "closed" ? result.wish : undefined;
-    if (result.mode === "creator" && result.invalid) {
+    const invalidLink = result.mode === "creator" && result.invalid;
+    if (invalidLink) {
       history.replaceState(null, "", location.pathname);
       notify("El enlace está incompleto o dañado. Puedes crear otra uva.");
     }
@@ -320,8 +336,13 @@ export function mount(app: CapsuleActions, model?: Preview) {
       model?.set(received.material, received.message);
     } else update();
     window.scrollTo(0, 0);
+    if (!invalidLink && welcomeTracker.shouldShow(!!received) && !welcome.open) {
+      welcomeTracker.markSeen();
+      welcome.showModal();
+    }
   }
   el("new").onclick = () => {
+    welcomeTracker.markSeen();
     history.pushState(null, "", location.pathname);
     route();
   };

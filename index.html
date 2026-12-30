@@ -53,6 +53,16 @@
         <symbol id="off" viewBox="0 0 24 24">
           <path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5" />
         </symbol>
+        <symbol id="heart" viewBox="0 0 24 24">
+          <path
+            d="M12 20.5s-7.5-4.7-9-9.2C1.9 8 4.2 5 7.4 5c1.9 0 3.5 1 4.6 2.5C13.1 6 14.7 5 16.6 5 19.8 5 22.1 8 21 11.3c-1.5 4.5-9 9.2-9 9.2Z"
+          />
+        </symbol>
+        <symbol id="pen" viewBox="0 0 24 24">
+          <path
+            d="M4 20h4.2L19.5 8.7a2.1 2.1 0 0 0-3-3L5.2 17 4 20Zm10.8-12.6 3 3"
+          />
+        </symbol>
       </defs>
     </svg>
     <canvas hidden id="table" aria-hidden="true"></canvas>
@@ -252,6 +262,54 @@
       >
         Copiar enlace</button
       ><button id="preview" class="secondary">Vista previa</button>
+    </dialog>
+    <dialog id="welcome" closedby="any" aria-labelledby="welcome-title">
+      <button type="button" class="close" aria-label="Cerrar">×</button>
+      <div class="welcome-top">
+        <img width="38" height="38" src="/favicon.svg" alt="" />
+        <span class="welcome-badge">✦ Gratis · Sin registro · 30 s</span>
+      </div>
+      <h1 id="welcome-title">Regala una uva llena de suerte</h1>
+      <p class="welcome-lead">
+        Convierte tu deseo para 2027 en una sorpresa 3D que solo podrá abrir esa persona especial.
+      </p>
+      <ol class="welcome-steps">
+        <li>
+          <span class="welcome-icon" aria-hidden="true">
+            <svg><use href="#heart" /></svg>
+          </span>
+          <div>
+            <strong>Elige a esa persona especial</strong>
+            <p>Piensa en quien tanto quieres desearle un 2027 inolvidable.</p>
+          </div>
+        </li>
+        <li>
+          <span class="welcome-icon" aria-hidden="true">
+            <svg><use href="#pen" /></svg>
+          </span>
+          <div>
+            <strong>Escribe tu deseo y vuestros nombres</strong>
+            <p>Añade vuestros nombres y personaliza el acabado y el fondo de tu uva.</p>
+          </div>
+        </li>
+        <li>
+          <span class="welcome-icon" aria-hidden="true">
+            <svg><use href="#send" /></svg>
+          </span>
+          <div>
+            <strong>Envíala y compártela en redes</strong>
+            <p>Mándale su enlace secreto por WhatsApp, Instagram, X o Facebook y contagia la suerte.</p>
+          </div>
+        </li>
+      </ol>
+      <form method="dialog" class="welcome-actions">
+        <button class="primary" value="start" autofocus>
+          <svg><use href="#spark" /></svg>Crear mi primera uva
+        </button>
+      </form>
+      <p class="welcome-note">
+        Cifrada en tu dispositivo · Al abrirla podrá guardar su tarjeta y enviarte la suya
+      </p>
     </dialog>
     <div id="toast" role="status"></div>
   </body>
