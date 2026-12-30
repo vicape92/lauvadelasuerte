@@ -11,7 +11,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.victorcastro.es}"
+      SITE_ORIGIN: "${SITE_ORIGIN:-https://lauvadelasuerte.es}"
       RANKING_ENABLED: "${RANKING_ENABLED:-false}"
       REVOLUT_URL: "${REVOLUT_URL:-${VITE_REVOLUT_URL:-}}"
       GRAPE_COUNTER_BASE: "${GRAPE_COUNTER_BASE:-${VITE_GRAPE_COUNTER_BASE:-0}}"

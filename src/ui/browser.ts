@@ -1,7 +1,7 @@
 import { applyTable, darkTheme } from "./table";
 import { setupSocial } from "./social";
 import "./style.css";
-import { finishes } from "../materials/shell";
+import { finishes } from "../materials/finishes";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions, CardDeliveryMode } from "../application/ports";
@@ -32,12 +32,21 @@ export interface CardPreviewBridge {
   prepareDataUrl(wish: Wish): Promise<string>;
   clear(): void;
 }
+export interface MountController {
+  attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController): void;
+  activate2DFallback(): void;
+}
 export function mount(
   app: CapsuleActions,
-  model?: Preview,
-  backdrop?: BackdropController,
   cardPreview?: CardPreviewBridge,
-) {
+): MountController {
+  let model: Preview | undefined;
+  let backdrop: BackdropController | undefined;
+  let threeSettled = false;
+  let activeMaterial = 0;
+  let activeText = "";
+  let starsBuilt = false;
+
   const el = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById(id) as T;
   const message = el<HTMLTextAreaElement>("message"),
@@ -62,60 +71,16 @@ export function mount(
   const defaultMaterial = 0;
   let material = defaultMaterial;
   let currentTheme = 0;
-  let use3DBackdrop = Boolean(backdrop);
+  let use3DBackdrop = false;
   const theme = el<HTMLSelectElement>("theme");
   const defaultTheme = Number(theme.value);
   const hintText = document.getElementById("hint-text");
-  let fallbackTable = use3DBackdrop
-    ? undefined
-    : applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+  let fallbackTable: ((id: number) => void) | undefined;
   const motionBtn = el<HTMLButtonElement>("motion");
-  if (backdrop) {
-    document.body.dataset.backdrop3d = "true";
-    motionBtn.hidden = false;
-    motionBtn.onclick = () => {
-      const nextPaused = !backdrop.isPaused();
-      backdrop.setPaused(nextPaused);
-      motionBtn
-        .querySelector("use")!
-        .setAttribute("href", nextPaused ? "#play" : "#pause");
-      const label = nextPaused ? "Reanudar animación 3D" : "Pausar animación 3D";
-      motionBtn.setAttribute("aria-label", label);
-      motionBtn.title = label;
-    };
-  }
-  function activate2DFallback() {
-    if (!use3DBackdrop) return;
-    use3DBackdrop = false;
-    delete document.body.dataset.backdrop3d;
-    motionBtn.hidden = true;
-    if (hintText) hintText.textContent = "Arrastra para girar";
-    fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
-    fallbackTable(currentTheme);
-  }
-  function setTable(id: number) {
-    currentTheme = id;
-    document.body.dataset.dark = String(darkTheme(id));
-    document.body.dataset.theme = String(id);
-    if (use3DBackdrop && backdrop) {
-      backdrop.setTheme(id);
-      if (hintText) hintText.textContent = backdrop.getHint(id);
-    } else {
-      fallbackTable?.(id);
-    }
-  }
-  let onThemeSync: (() => void) | undefined;
-  theme.onchange = () => {
-    setTable(Number(theme.value));
-    onThemeSync?.();
-  };
-  let timer = 0;
-  function notify(s: string) {
-    clearTimeout(timer);
-    el("toast").textContent = s;
-    timer = window.setTimeout(() => (el("toast").textContent = ""), 3500);
-  }
-  if (!backdrop) {
+
+  function ensureStars() {
+    if (starsBuilt) return;
+    starsBuilt = true;
     for (let i = 0; i < 80; i++) {
       const star = document.createElement(i < 12 ? "b" : "i");
       const size = Math.random() * 3 + 1;
@@ -129,8 +94,38 @@ export function mount(
       el("sky").append(star);
     }
   }
-  if (!model) {
-    notify("3D no disponible. Puedes seguir usando la versión sencilla.");
+
+  function activate2DFallback() {
+    use3DBackdrop = false;
+    delete document.body.dataset.backdrop3d;
+    motionBtn.hidden = true;
+    if (hintText) hintText.textContent = "Arrastra para girar";
+    ensureStars();
+    fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+    fallbackTable(currentTheme);
+  }
+  function setTable(id: number) {
+    currentTheme = id;
+    document.body.dataset.dark = String(darkTheme(id));
+    document.body.dataset.theme = String(id);
+    if (use3DBackdrop && backdrop) {
+      backdrop.setTheme(id);
+      if (hintText) hintText.textContent = backdrop.getHint(id);
+    } else if (threeSettled) {
+      fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+      fallbackTable(id);
+    }
+  }
+  let onThemeSync: (() => void) | undefined;
+  theme.onchange = () => {
+    setTable(Number(theme.value));
+    onThemeSync?.();
+  };
+  let timer = 0;
+  function notify(s: string) {
+    clearTimeout(timer);
+    el("toast").textContent = s;
+    timer = window.setTimeout(() => (el("toast").textContent = ""), 3500);
   }
   for (const event of ["pointerdown", "click"])
     document.addEventListener(event, sound.unlock, { capture: true });
@@ -261,7 +256,9 @@ export function mount(
     buttons.forEach((b, i) =>
       b.setAttribute("aria-pressed", String(i === material)),
     );
-    model?.set(material, clean(message.value));
+    activeMaterial = material;
+    activeText = clean(message.value);
+    model?.set(activeMaterial, activeText);
     syncClearButton();
   }
   function resetCreator(options: { focusMessage?: boolean; announce?: boolean } = {}) {
@@ -588,17 +585,35 @@ export function mount(
     clearPreview();
     model?.reset();
     backdrop?.setCharge(0);
-    const result = await app.receive(location.hash);
+
+    let prefilledIdea = false;
+    let rawHash = location.hash;
+    if (rawHash.startsWith("#idea=")) {
+      try {
+        const decoded = clean(decodeURIComponent(rawHash.slice(6)));
+        if (decoded) {
+          message.value = Array.from(decoded).slice(0, MESSAGE_LIMIT).join("");
+          prefilledIdea = true;
+          welcomeTracker.markSeen();
+        }
+      } catch {
+        /* Ignorar fragmento #idea= mal formado. */
+      }
+      rawHash = "";
+      history.replaceState(null, "", "/");
+    }
+
+    const result = await app.receive(rawHash);
     if (current !== navigation) return;
     const received = result.mode === "closed" ? result.wish : undefined;
     const invalidLink = result.mode === "creator" && result.invalid;
     if (invalidLink) {
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", "/");
       notify("El enlace está incompleto o dañado. Puedes crear otra uva.");
     }
     document.body.className = received ? "receiving" : "";
     el("result").hidden = true;
-    el("fallback").hidden = !!model;
+    el("fallback").hidden = !threeSettled || !!model;
     for (const id of ["intro", "open", "hold"]) el(id).hidden = !received;
     for (const id of ["creator", "options"]) el(id).hidden = !!received;
     setTable(received ? (received.background ?? 0) : Number(theme.value));
@@ -606,17 +621,22 @@ export function mount(
       el("intro").textContent =
         (received.from ? received.from + " te envía" : "Te han enviado") +
         " una uva de la suerte para 2027";
-      model?.set(received.material, received.message);
-    } else update();
+      activeMaterial = received.material;
+      activeText = received.message;
+      model?.set(activeMaterial, activeText);
+    } else {
+      update();
+      if (prefilledIdea) notify("Frase lista en tu uva. Personalízala y compártela.");
+    }
     window.scrollTo(0, 0);
-    if (!invalidLink && welcomeTracker.shouldShow(!!received) && !welcome.open) {
+    if (!invalidLink && !prefilledIdea && welcomeTracker.shouldShow(!!received) && !welcome.open) {
       welcomeTracker.markSeen();
       welcome.showModal();
     }
   }
   el("new").onclick = () => {
     welcomeTracker.markSeen();
-    history.pushState(null, "", location.pathname);
+    history.pushState(null, "", "/");
     route();
   };
   let savingCard = false;
@@ -669,5 +689,38 @@ export function mount(
     void handleCardAction("gallery", cardGalleryBtn);
   window.addEventListener("hashchange", route);
   route();
-  return activate2DFallback;
+
+  function attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController) {
+    threeSettled = true;
+    model = loadedModel;
+    backdrop = loadedBackdrop;
+    if (model) {
+      model.set(activeMaterial, activeText);
+      el("fallback").hidden = true;
+    } else {
+      el("fallback").hidden = Boolean(revealedWish);
+      notify("3D no disponible. Puedes seguir usando la versión sencilla.");
+    }
+    if (backdrop) {
+      use3DBackdrop = true;
+      document.body.dataset.backdrop3d = "true";
+      motionBtn.hidden = false;
+      motionBtn.onclick = () => {
+        if (!backdrop) return;
+        const nextPaused = !backdrop.isPaused();
+        backdrop.setPaused(nextPaused);
+        motionBtn
+          .querySelector("use")!
+          .setAttribute("href", nextPaused ? "#play" : "#pause");
+        const label = nextPaused ? "Reanudar animación 3D" : "Pausar animación 3D";
+        motionBtn.setAttribute("aria-label", label);
+        motionBtn.title = label;
+      };
+      setTable(currentTheme);
+    } else {
+      activate2DFallback();
+    }
+  }
+
+  return { attach3D, activate2DFallback };
 }

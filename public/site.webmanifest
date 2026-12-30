@@ -1,0 +1,25 @@
+{
+  "name": "La Uva de la Suerte · 2027",
+  "short_name": "La Uva",
+  "description": "Crea gratis una uva 3D con tu mensaje de Año Nuevo 2027 y compártela por WhatsApp o Instagram Stories sin registro.",
+  "lang": "es-ES",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#642ad1",
+  "background_color": "#eee7ff",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

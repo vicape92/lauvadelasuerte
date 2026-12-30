@@ -7,33 +7,73 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <title>La Uva de la Suerte · Mensajes para 2027</title>
-    <meta
-      name="description"
-      content="Crea una uva 3D con tu mensaje de Año Nuevo y comparte el enlace sin crear una cuenta."
-    />
+    <title>La Uva de la Suerte · Felicitaciones de Año Nuevo 2027 en 3D</title>
+    <meta name="description" content="Envía una felicitación original de Año Nuevo 2027: crea gratis tu uva 3D interactiva con mensaje secreto para WhatsApp o Instagram Stories, sin registro." />
+    <meta name="theme-color" content="#642ad1" />
+    <link rel="canonical" href="https://lauvadelasuerte.es/" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="La Uva de la Suerte" />
+    <meta property="og:locale" content="es_ES" />
     <meta property="og:url" content="https://lauvadelasuerte.es/" />
-    <meta
-      property="og:title"
-      content="Te han enviado una Uva de la Suerte 🍇"
-    />
-    <meta property="og:description" content="Abre tu mensaje para 2027" />
-    <meta
-      property="og:image"
-      content="https://lauvadelasuerte.es/og-image.png"
-    />
+    <meta property="og:title" content="La Uva de la Suerte · Felicitaciones de Año Nuevo 2027 en 3D" />
+    <meta property="og:description" content="Crea gratis tu uva 3D interactiva con un mensaje secreto para 2027 y compártela por WhatsApp o Instagram Stories sin registro." />
+    <meta property="og:image" content="https://lauvadelasuerte.es/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="La Uva de la Suerte 3D con tu mensaje de Año Nuevo para 2027" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta
-      name="twitter:title"
-      content="Te han enviado una Uva de la Suerte 🍇"
-    />
-    <meta name="twitter:description" content="Abre tu mensaje para 2027" />
-    <meta
-      name="twitter:image"
-      content="https://lauvadelasuerte.es/og-image.png"
-    />
-    <link rel="icon" href="/favicon.svg" />
+    <meta name="twitter:title" content="La Uva de la Suerte · Felicitaciones de Año Nuevo 2027 en 3D" />
+    <meta name="twitter:description" content="Crea gratis tu uva 3D interactiva con un mensaje secreto para 2027 y compártela por WhatsApp o Instagram Stories sin registro." />
+    <meta name="twitter:image" content="https://lauvadelasuerte.es/og-image.jpg" />
+    <meta name="twitter:image:alt" content="La Uva de la Suerte 3D con tu mensaje de Año Nuevo para 2027" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png" />
+    <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://lauvadelasuerte.es/#website",
+            "url": "https://lauvadelasuerte.es/",
+            "name": "La Uva de la Suerte",
+            "inLanguage": "es-ES",
+            "description": "Aplicación web interactiva gratuita para crear y compartir felicitaciones de Año Nuevo 2027 en forma de uva 3D."
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://lauvadelasuerte.es/#app",
+            "name": "La Uva de la Suerte · 2027",
+            "url": "https://lauvadelasuerte.es/",
+            "applicationCategory": "EntertainmentApplication",
+            "operatingSystem": "All",
+            "browserRequirements": "Requires JavaScript",
+            "inLanguage": "es-ES",
+            "isAccessibleForFree": true,
+            "description": "Crea una uva 3D interactiva con tu mensaje cifrado de Año Nuevo 2027, elige entre 5 acabados y 7 fondos 3D y descarga una tarjeta vertical 9:16 para Instagram Stories.",
+            "image": "https://lauvadelasuerte.es/og-image.jpg",
+            "screenshot": "https://lauvadelasuerte.es/og-image.jpg",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR"
+            },
+            "featureList": [
+              "Uva 3D interactiva con 5 acabados: Clásica, Cristal, Oro, Neón y Perla",
+              "7 fondos 3D de Nochevieja y Año Nuevo",
+              "Enlace cifrado AES-256-GCM en el navegador sin registro",
+              "Tarjeta 3D descargable 9:16 para Instagram Stories y WhatsApp",
+              "Participación anónima en el Top 10 deseos de España para 2027"
+            ]
+          }
+        ]
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
@@ -99,7 +139,7 @@
     <div id="sky" aria-hidden="true"></div>
     <header class="flex items-center justify-between">
       <div class="brand flex items-center gap-2">
-        <img width="34" src="/favicon.svg" alt="" />La Uva de la Suerte
+        <img width="34" height="34" src="/favicon.svg" alt="" />La Uva de la Suerte
       </div>
       <div class="flex gap-2">
         <a
@@ -118,7 +158,7 @@
     </header>
     <main>
       <section id="stage">
-        <h1 id="intro" hidden></h1>
+        <h2 id="intro" hidden></h2>
         <div id="fruit">
           <canvas id="view" aria-label="Uva 3D. Arrastra para girar"></canvas>
           <div id="fallback" hidden>🍇</div>
@@ -153,7 +193,7 @@
         </div>
       </section>
       <form id="creator" class="sheet">
-        <p id="grape-counter" class="counter-pill" hidden>
+        <p id="grape-counter" class="counter-pill">
           <span class="counter-dot" aria-hidden="true"></span>
           <strong id="grape-count">0</strong>
           <span id="grape-count-label">uvas creadas</span>
@@ -206,7 +246,9 @@
           <div class="flex justify-between" id="choices"></div>
         </fieldset>
         <p class="text-sm">Tu mensaje y los nombres se cifran en tu dispositivo. Quien tenga el enlace completo podrá leerlos.
-          <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad y aviso legal</a>
+          <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad y aviso legal</a> ·
+          <a class="underline" href="/frases-ano-nuevo-2027/">Frases 2027</a> ·
+          <a class="underline" href="/deseos-espana-2027/">Top 10 deseos</a>
         </p>
         <div id="ranking" class="ranking-card" hidden>
           <div class="ranking-intro">
@@ -234,7 +276,7 @@
       <section hidden id="result" class="sheet text-center">
         <div class="wish-hero">
           <div id="recipient"></div>
-          <h1 id="wish"></h1>
+          <h2 id="wish"></h2>
           <p id="author"></p>
         </div>
         <div class="story-card-box">
@@ -305,6 +347,9 @@
         Tu navegador cifra la uva e incluye la clave en el enlace. Quien lo reciba podrá abrir la uva y reenviarla. Solo si marcas la casilla del ranking se envía una copia cifrada del mensaje al servidor, sin los nombres de remitente ni destinatario.
       </p>
       <p>
+        <a class="underline" href="/frases-ano-nuevo-2027/">Frases de Año Nuevo 2027</a> ·
+        <a class="underline" href="/deseos-espana-2027/">Top 10 deseos de España</a> ·
+        <a class="underline" href="/tarjetas-feliz-ano-nuevo-2027/">Tarjetas 3D para Stories</a> ·
         <a class="underline" href="/privacidad.html" target="_blank" rel="noreferrer">Privacidad, cookies y aviso legal</a>
       </p>
       <a class="donate" hidden

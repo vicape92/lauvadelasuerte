@@ -1,7 +1,5 @@
 import { capsule } from "./application/capsule";
 import { mount, type CardPreviewBridge } from "./ui/browser";
-import { scene } from "./scene";
-import { createBackdrop } from "./scene/backdrop";
 import type { BackdropController } from "./scene/backdropTypes";
 import type { Wish } from "./domain/wish";
 import * as sound from "./audio";
@@ -12,26 +10,10 @@ import {
   shareCard,
 } from "./adapters/cardGenerator";
 
-let model: ReturnType<typeof scene> | undefined;
+type SceneController = ReturnType<typeof import("./scene").scene>;
+
+let model: SceneController | undefined;
 let backdrop: BackdropController | undefined;
-try {
-  model = scene(document.querySelector<HTMLCanvasElement>("#view")!);
-} catch (error) {
-  console.warn(error);
-}
-let onBackdropContextLost: (() => void) | undefined;
-try {
-  const backdropCanvas = document.querySelector<HTMLCanvasElement>("#backdrop");
-  const fruitEl = document.getElementById("fruit");
-  if (backdropCanvas && fruitEl) {
-    backdrop = createBackdrop(backdropCanvas, fruitEl, {
-      onInteractSound: sound.interact,
-      onContextLost: () => onBackdropContextLost?.(),
-    });
-  }
-} catch (error) {
-  console.warn(error);
-}
 
 // Cache the generated 3D Story PNG per revealed wish so iOS/Android Web Share
 // fires synchronously on tap (preserving user activation) and repeated saves are instant.
@@ -107,7 +89,7 @@ const cardPreview: CardPreviewBridge = {
 const app = capsule({
   codec,
   links: {
-    absolute: (fragment) => location.origin + location.pathname + fragment,
+    absolute: (fragment) => location.origin + "/uva/" + fragment,
   },
   effects: {
     open() {
@@ -128,4 +110,42 @@ const app = capsule({
     },
   },
 });
-onBackdropContextLost = mount(app, model, backdrop, cardPreview);
+
+const ui = mount(app, cardPreview);
+
+// Carga diferida del motor 3D (Three.js) tras el primer pintado para mejorar LCP e INP.
+requestAnimationFrame(() => {
+  void (async () => {
+    let loadedModel: SceneController | undefined;
+    let loadedBackdrop: BackdropController | undefined;
+    try {
+      const [sceneMod, backdropMod] = await Promise.all([
+        import("./scene"),
+        import("./scene/backdrop"),
+      ]);
+      try {
+        loadedModel = sceneMod.scene(document.querySelector<HTMLCanvasElement>("#view")!);
+      } catch (error) {
+        console.warn(error);
+      }
+      try {
+        const backdropCanvas = document.querySelector<HTMLCanvasElement>("#backdrop");
+        const fruitEl = document.getElementById("fruit");
+        if (backdropCanvas && fruitEl) {
+          loadedBackdrop = backdropMod.createBackdrop(backdropCanvas, fruitEl, {
+            onInteractSound: sound.interact,
+            onContextLost: () => ui.activate2DFallback(),
+          });
+        }
+      } catch (error) {
+        console.warn(error);
+      }
+    } catch (error) {
+      console.warn(error);
+    }
+    model = loadedModel;
+    backdrop = loadedBackdrop;
+    ui.attach3D(loadedModel, loadedBackdrop);
+  })();
+});
+
