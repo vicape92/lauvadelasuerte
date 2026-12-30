@@ -24,6 +24,10 @@ document.querySelector("#withdraw").onsubmit = async (event) => {
       referrerPolicy: "no-referrer",
       redirect: "error",
     });
+    if (response.status === 429) {
+      output.textContent = "Demasiados intentos. Espera unos minutos antes de volver a intentarlo.";
+      return;
+    }
     if (response.status !== 204) throw Error();
     field.value = "";
     output.textContent = "Si existía una aportación con ese código, se ha eliminado.";

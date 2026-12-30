@@ -1,16 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onRequest } from "../server/deseos.js";
+import { createSecurityContext } from "../server/security.js";
+import { solveChallenge } from "../src/adapters/pow.ts";
 
 const origin = "https://example.org";
 async function send(body, bucket, source = origin, headers = {}, enabled = "true", method = "POST") {
+  const security = createSecurityContext({ POW_DIFFICULTY: "8" });
+  const env = { DESEOS: bucket, SECURITY: security, RANKING_ENABLED: enabled };
+  const ipKey = "test-ip";
+  let powHeaders = {};
+  if (method === "POST" && enabled === "true") {
+    const chRes = await onRequest({
+      request: new Request(origin + "/api/challenge", {
+        method: "GET",
+        headers: {
+          "X-Challenge-Request": "1",
+          "Sec-Fetch-Site": "same-origin",
+          "Sec-Fetch-Mode": "cors",
+          "Sec-Fetch-Dest": "empty",
+        },
+      }),
+      env,
+      ipKey,
+    });
+    const { challenge, difficulty } = await chRes.json();
+    const nonce = await solveChallenge(challenge, difficulty);
+    powHeaders = { "X-Pow-Challenge": challenge, "X-Pow-Nonce": nonce };
+  }
   const request = new Request(origin + "/api/deseos", {
     method, body, headers: {
       Origin: source, "X-Consent": "ranking-es-v1",
-      "X-Withdrawal-Code": crypto.randomUUID(), ...headers,
+      "X-Withdrawal-Code": crypto.randomUUID(),
+      ...powHeaders,
+      ...headers,
     },
   });
-  return (await onRequest({ request, env: { DESEOS: bucket, RANKING_ENABLED: enabled } })).status;
+  return (await onRequest({ request, env, ipKey })).status;
 }
 
 test("Cada deseo se guarda por separado", async () => {

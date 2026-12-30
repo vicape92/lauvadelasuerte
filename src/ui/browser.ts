@@ -6,6 +6,7 @@ import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
 import { clean, MESSAGE_LIMIT, validateWish } from "../domain/wish";
+import { requestAndSolveChallenge, type SolvedPow } from "../adapters/pow";
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
@@ -34,20 +35,12 @@ export function mount(app: CapsuleActions, model?: Preview) {
   for (let i = 0; i < 80; i++) {
     const star = document.createElement(i < 12 ? "b" : "i");
     const size = Math.random() * 3 + 1;
-    star.style.cssText =
-      "left:" +
-      Math.random() * 98 +
-      "%;top:" +
-      Math.random() * 98 +
-      "%;opacity:" +
-      (Math.random() * 0.6 + 0.32) +
-      ";width:" +
-      size +
-      "px;height:" +
-      size +
-      "px;font-size:" +
-      size * 7 +
-      "px";
+    star.style.left = Math.random() * 98 + "%";
+    star.style.top = Math.random() * 98 + "%";
+    star.style.opacity = String(Math.random() * 0.6 + 0.32);
+    star.style.width = size + "px";
+    star.style.height = size + "px";
+    star.style.fontSize = size * 7 + "px";
     if (i < 12) star.textContent = "✦";
     el("sky").append(star);
   }
@@ -111,10 +104,29 @@ export function mount(app: CapsuleActions, model?: Preview) {
     model?.set(material, clean(message.value));
   }
   const participate = el<HTMLInputElement>("participate");
+  const honeypot = el<HTMLInputElement>("website");
   const enabled = (config.ranking ?? import.meta.env.VITE_RANKING_ENABLED) === "true";
   el("ranking").hidden = !enabled;
+  let powController: AbortController | undefined;
+  let pendingPow: Promise<SolvedPow> | undefined;
+  function resetPow() {
+    powController?.abort();
+    powController = undefined;
+    pendingPow = undefined;
+  }
+  function prefetchPow() {
+    resetPow();
+    if (!enabled) return;
+    powController = new AbortController();
+    pendingPow = requestAndSolveChallenge(powController.signal);
+  }
+  participate.onchange = () => {
+    if (participate.checked) prefetchPow();
+    else resetPow();
+  };
   message.oninput = () => {
     participate.checked = false;
+    resetPow();
     update();
   };
   const ideas = [
@@ -128,6 +140,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
   let idea = Math.floor(Math.random() * ideas.length);
   el("idea").onclick = () => {
     participate.checked = false;
+    resetPow();
     message.value = ideas[idea++ % ideas.length];
     update();
   };
@@ -168,6 +181,10 @@ export function mount(app: CapsuleActions, model?: Preview) {
     receipt.hidden = true;
     if (consent && participate.checked) {
       participate.checked = false;
+      const powTask = pendingPow;
+      pendingPow = undefined;
+      powController = undefined;
+      const hpValue = honeypot?.value.trim() ?? "";
       const code = crypto.randomUUID();
       const field = el<HTMLInputElement>("withdraw-code");
       field.value = code;
@@ -175,25 +192,50 @@ export function mount(app: CapsuleActions, model?: Preview) {
       const status = el("receipt-status");
       status.textContent = "Enviando tu aportación…";
       receipt.hidden = false;
-      // No esperar a la red para conservar la activación de Web Share.
-      void fetch("/api/deseos", {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain;charset=UTF-8",
-          "X-Consent": "ranking-es-v1",
-          "X-Withdrawal-Code": code,
-        },
-        body: w.message,
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        redirect: "error",
-        keepalive: true,
-      }).then((response) => response.status === 204, () => false)
-        .then((saved) => {
-          if (field.value === code)
-            status.textContent = saved ? "Aportación registrada." :
-              "No pudimos confirmar el registro. Puedes compartir la uva igualmente.";
-        });
+      // No esperar a la red ni a la prueba de trabajo para conservar la activación de Web Share.
+      void (async () => {
+        try {
+          let pow = powTask ? await powTask : await requestAndSolveChallenge();
+          if (pow.ok && pow.expiresAt <= Date.now() + 5000) {
+            pow = await requestAndSolveChallenge();
+          }
+          if (!pow.ok) return pow.status;
+          const headers: Record<string, string> = {
+            "Content-Type": "text/plain;charset=UTF-8",
+            "X-Consent": "ranking-es-v1",
+            "X-Withdrawal-Code": code,
+            "X-Pow-Challenge": pow.challenge,
+            "X-Pow-Nonce": pow.nonce,
+          };
+          if (hpValue) headers["X-Hp"] = hpValue;
+          const response = await fetch("/api/deseos", {
+            method: "POST",
+            headers,
+            body: w.message,
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            redirect: "error",
+            keepalive: true,
+          });
+          return response.status;
+        } catch {
+          return 0;
+        }
+      })().then((codeStatus) => {
+        if (field.value !== code) return;
+        if (codeStatus === 204) {
+          status.textContent = "Aportación registrada.";
+        } else if (codeStatus === 429) {
+          status.textContent =
+            "Has alcanzado el límite temporal de envíos. Puedes compartir la uva igualmente.";
+        } else if (codeStatus === 409) {
+          status.textContent =
+            "Este mensaje ya estaba registrado. Puedes compartir la uva igualmente.";
+        } else {
+          status.textContent =
+            "No pudimos confirmar el registro. Puedes compartir la uva igualmente.";
+        }
+      });
     }
     setupSocial(el("sendSocial"), link.value);
     share.showModal();
@@ -255,6 +297,7 @@ export function mount(app: CapsuleActions, model?: Preview) {
     const current = ++navigation;
     share.close();
     participate.checked = false;
+    resetPow();
     resetGesture();
     model?.reset();
     const result = await app.receive(location.hash);

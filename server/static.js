@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { buildSecurityHeaders } from "./security.js";
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -11,8 +12,15 @@ const types = {
   ".png": "image/png",
 };
 
+const COFFEE_RE = /^https:\/\/(www\.)?buymeacoffee\.com\/[\w.-]+\/?$/;
+const CROSS_ORIGIN_ASSETS = new Set(["/og-image.png", "/favicon.svg"]);
+
 // La aplicación compilada ocupa alrededor de 1 MB. Solo se exponen sus archivos.
 export async function loadSite(dir, ranking, coffee, origin) {
+  const isHttps = origin.startsWith("https://");
+  const safeCoffee = coffee && COFFEE_RE.test(coffee.trim()) && !coffee.includes("TU_USUARIO")
+    ? coffee.trim()
+    : "";
   const files = new Map();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -23,26 +31,44 @@ export async function loadSite(dir, ranking, coffee, origin) {
     let data = await readFile(path);
     if (url === "/index.html") {
       const config = 'data-ranking="' + (ranking === "true") +
-        '" data-coffee="' + encodeURIComponent(coffee || "") + '"';
+        '" data-coffee="' + encodeURIComponent(safeCoffee) + '"';
       data = Buffer.from(data.toString()
         .replaceAll("https://lauvadelasuerte.es/", origin + "/")
         .replace("<html ", "<html " + config + " "));
     }
-    files.set(url, { data, type });
+    const isHtml = url.endsWith(".html");
+    const crossOriginAsset = CROSS_ORIGIN_ASSETS.has(url);
+    files.set(url, {
+      data,
+      headers: {
+        "Content-Type": type,
+        "Content-Length": data.length,
+        "Cache-Control": url.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : "no-cache",
+        ...buildSecurityHeaders({ isHttps, isHtml, crossOriginAsset }),
+      },
+    });
   }
   if (!files.has("/index.html")) throw Error("Falta dist/index.html");
+  const baseHeaders = buildSecurityHeaders({ isHttps });
   return (req, res) => {
-    const path = req.url.split("?")[0];
-    const file = files.get(path === "/" ? "/index.html" : path);
-    if (!file) return res.writeHead(404).end();
-    if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(405).end();
-    res.writeHead(200, {
-      "Content-Type": file.type,
-      "Content-Length": file.data.length,
-      "Cache-Control": path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-    });
+    const rawPath = (req.url || "/").split("?")[0];
+    if (rawPath.includes("..") || rawPath.includes("\\") || /[\x00-\x1f\x7f]/.test(rawPath)) {
+      return res.writeHead(400, { ...baseHeaders, "Cache-Control": "no-store" }).end();
+    }
+    const file = files.get(rawPath === "/" ? "/index.html" : rawPath);
+    if (!file) {
+      return res.writeHead(404, { ...baseHeaders, "Cache-Control": "no-store" }).end();
+    }
+    if (!["GET", "HEAD"].includes(req.method)) {
+      return res.writeHead(405, {
+        ...baseHeaders,
+        Allow: "GET, HEAD",
+        "Cache-Control": "no-store",
+      }).end();
+    }
+    res.writeHead(200, file.headers);
     res.end(req.method === "HEAD" ? undefined : file.data);
   };
 }

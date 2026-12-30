@@ -746,3 +746,12 @@ body:is([data-theme="1"], [data-theme="3"]) #fruit:after {
 #receipt p {
   margin-bottom: 6px;
 }
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
