@@ -39,7 +39,13 @@ Para esta primera publicación basta con este bloque en el Caddyfile existente:
 lauvadelasuerte.victorcastro.es {
     header X-Robots-Tag "noindex, nofollow"
     encode zstd gzip
-    reverse_proxy 127.0.0.1:8787
+    @api path /api/deseos /api/challenge
+    request_body @api {
+        max_size 2KB
+    }
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Forwarded-For {remote_host}
+    }
 }
 ```
 
@@ -54,7 +60,13 @@ Añade al Caddyfile existente, o integra las directivas si ya hay un bloque para
 ```caddyfile
 lauvadelasuerte.es {
     encode zstd gzip
-    reverse_proxy 127.0.0.1:8787
+    @api path /api/deseos /api/challenge
+    request_body @api {
+        max_size 2KB
+    }
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Forwarded-For {remote_host}
+    }
 }
 ```
 
@@ -66,7 +78,16 @@ www.lauvadelasuerte.es {
 }
 ```
 
-Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl -I https://lauvadelasuerte.es/healthz` (204) y `curl -I https://lauvadelasuerte.es/privacidad.html` (200). Si Caddy responde 502, comprueba el modo host de Caddy y ejecuta `curl -I http://127.0.0.1:8787/healthz` desde el VPS. Evita registrar cabeceras privadas y cuerpos en el proxy. Aplica límites de frecuencia en el perímetro antes de abrir el ranking.
+Valida y recarga Caddy. El estado esperado en Arcane es healthy. Comprueba `curl -I https://lauvadelasuerte.es/healthz` (204) y `curl -I https://lauvadelasuerte.es/privacidad.html` (200). Si Caddy responde 502, comprueba el modo host de Caddy y ejecuta `curl -I http://127.0.0.1:8787/healthz` desde el VPS. Evita registrar cabeceras privadas y cuerpos en el proxy. La directiva `header_up X-Forwarded-For {remote_host}` evita que un cliente falsifique su IP antes de llegar al limitador de tasa de Node.
+
+### Seguridad y protección sin login
+
+La aplicación incorpora defensa en profundidad sin cuentas, sin cookies y sin CAPTCHAs de terceros:
+
+- **Rate limit por IP y global en memoria efímera (`server/security.js`)**: extrae la IP real desde el extremo derecho de `X-Forwarded-For` solo si el salto directo pertenece a `TRUSTED_PROXIES`, agrupa IPv6 por subred `/64` para impedir rotación de sufijos y almacena únicamente un HMAC-SHA256 efímero por arranque (nunca en claro ni en base de datos). Aplica ventanas deslizantes acotadas en memoria por ruta (`POST /api/deseos`: 5/10 min, 15/24 h y tope global 60/min; `DELETE /api/deseos`: 10/10 min; `GET /api/challenge`: 15/10 min; estáticos: 180/min) y supresión de deseos duplicados por IP.
+- **Anti-bot criptográfico y de comportamiento**: `GET /api/challenge` emite retos firmados con HMAC-SHA256, de un solo uso, ligados a la IP efímera y con caducidad de 120 s; el navegador resuelve una prueba de trabajo SHA-256 (`POW_DIFFICULTY=16` por defecto, con escalado adaptativo hasta 22 bits ante repeticiones o carga alta) al marcar la casilla, sin bloquear Web Share. Se complementa con campo honeypot invisible (`#website` / `X-Hp`), validación estricta de `Origin` y Fetch Metadata (`Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode`, `Sec-Fetch-Dest`) y `robots.txt`.
+- **Protección frente a SQL Injection y PostgREST**: las consultas se ejecutan mediante PostgREST parametrizado y los mensajes se cifran con AES-256-GCM antes de salir del VPS. Además, `server/storage.js` valida estrictamente huellas hexadecimales de 64 caracteres, fechas ISO-8601 UTC, tamaño de texto y bloquea cualquier `DELETE` sin filtro, y la migración `20261230130000_deseos_hardening.sql` refuerza las restricciones `CHECK` y `FORCE ROW LEVEL SECURITY` en PostgreSQL.
+- **Endurecimiento HTTP y navegador**: timeouts estrictos anti-Slowloris en Node (`headersTimeout`, `requestTimeout`, `maxHeaderSize: 8192`, `maxHeadersCount: 40`), validación del encabezado `Host`, CSP estricto sin `'unsafe-inline'` ni scripts de terceros con `require-trusted-types-for 'script'`, HSTS, COOP, CORP, `X-Frame-Options: DENY`, `Permissions-Policy` y límites de memoria/PIDs en `compose.yaml`.
 
 La imagen final usa Google Distroless Node.js 24 nonroot, UID/GID 65532, sin shell y con sistema de archivos de solo lectura. Las imágenes base están fijadas por digest. Actualiza periódicamente esos digest y reconstruye para incorporar parches. La compilación usa npm y ejecuta las pruebas en una etapa independiente.
 
@@ -180,15 +201,25 @@ El servicio escucha en 127.0.0.1:8787. Redirige www al dominio canónico. Ejempl
 ```nginx
 limit_req_zone $binary_remote_addr zone=ranking:10m rate=10r/m;
 
-location = /api/deseos {
+location ~ ^/api/(deseos|challenge)$ {
     access_log off;
     client_max_body_size 1600;
     limit_req zone=ranking burst=5 nodelay;
     proxy_pass_request_headers off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Origin $http_origin;
     proxy_set_header Content-Type $content_type;
+    proxy_set_header Content-Length $content_length;
+    proxy_set_header Sec-Fetch-Site $http_sec_fetch_site;
+    proxy_set_header Sec-Fetch-Mode $http_sec_fetch_mode;
+    proxy_set_header Sec-Fetch-Dest $http_sec_fetch_dest;
     proxy_set_header X-Consent $http_x_consent;
     proxy_set_header X-Withdrawal-Code $http_x_withdrawal_code;
+    proxy_set_header X-Challenge-Request $http_x_challenge_request;
+    proxy_set_header X-Pow-Challenge $http_x_pow_challenge;
+    proxy_set_header X-Pow-Nonce $http_x_pow_nonce;
+    proxy_set_header X-Hp $http_x_hp;
     proxy_pass http://127.0.0.1:8787;
 }
 ```
