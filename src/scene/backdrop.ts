@@ -35,7 +35,7 @@ const WORLD_FACTORIES: ReadonlyArray<(p: PerformanceProfile) => ThemeWorld> = [
 ];
 
 const INTERACTIVE_UI_SELECTOR =
-  "form, dialog, button, a, input, textarea, select, label, .sheet, header, #options";
+  "form, dialog, button, a, input, textarea, select, label, .sheet, header, footer, #options, #landing-details";
 
 export interface BackdropOptions {
   onInteractSound?: (kind: InteractionKind) => void;

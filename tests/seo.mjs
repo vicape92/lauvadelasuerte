@@ -23,7 +23,7 @@ function assertNoInlineScriptsOrHandlers(html, label) {
   }
 }
 
-test("index.html cumple metadatos SEO, jerarquía H1 en main, JSON-LD, favicons 1:1 y mantiene #welcome", () => {
+test("index.html cumple metadatos SEO, jerarquía H1 en main, JSON-LD, favicons 1:1 y landing home", () => {
   const html = readFileSync(resolve("index.html"), "utf8");
   assertNoInlineScriptsOrHandlers(html, "index.html");
 
@@ -40,12 +40,14 @@ test("index.html cumple metadatos SEO, jerarquía H1 en main, JSON-LD, favicons 
   assert.match(html, /<link\s+rel="manifest"\s+href="\/site\.webmanifest"/i);
   assert.match(html, /<link\s+rel="apple-touch-icon"\s+href="\/apple-touch-icon\.png"/i);
 
-  // Un único <h1> dentro de <main>; #intro y #wish pasan a <h2>; #welcome se conserva intacto.
+  // Un único <h1> dentro de <main> (en el hero de la landing); #creator-title, #intro y #wish en <h2>.
   const mainHtml = html.match(/<main>([\s\S]*?)<\/main>/)?.[1] ?? "";
   assert.equal((mainHtml.match(/<h1\b/gi) ?? []).length, 1, "Debe haber un único <h1> dentro de <main>");
+  assert.match(mainHtml, /<section id="landing-hero"[\s\S]*?<h1 id="landing-title"/);
+  assert.match(mainHtml, /<h2 id="creator-title"[^>]*>Crea tu uva/);
   assert.match(mainHtml, /<h2 id="intro" hidden><\/h2>/);
   assert.match(mainHtml, /<h2 id="wish"><\/h2>/);
-  assert.match(html, /<dialog id="welcome"[\s\S]*?<h1 id="welcome-title">/);
+  assert.doesNotMatch(html, /<dialog\s+id="welcome"/);
 
   const [ld] = extractJsonLd(html);
   const types = ld["@graph"].map((n) => n["@type"]);
@@ -88,9 +90,17 @@ test("Landings SEO, privacidad.html, 404.html, sitemap.xml y robots.txt son vál
     extractJsonLd(html);
   }
 
-  // Las 48 frases deben enlazar a /#idea=...
+  // Las 100 frases deben ser únicas, enlazar a /#idea=... y coincidir con el SEO estructurado.
   const frasesHtml = readFileSync(resolve("public/frases-ano-nuevo-2027/index.html"), "utf8");
-  assert.equal((frasesHtml.match(/href="\/#idea=/g) ?? []).length, 48);
+  assert.equal((frasesHtml.match(/href="\/#idea=/g) ?? []).length, 100);
+  const copyMatches = [...frasesHtml.matchAll(/data-copy-phrase="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(copyMatches.length, 100, "Debe haber 100 botones de copia");
+  assert.equal(new Set(copyMatches.map((s) => s.trim().toLowerCase())).size, 100, "Las 100 frases deben ser únicas");
+  assert.match(frasesHtml, /<title>100 frases originales de Año Nuevo 2027/);
+  const [frasesLd] = extractJsonLd(frasesHtml);
+  const frasesPage = frasesLd["@graph"].find((n) => n["@type"] === "CollectionPage");
+  assert.equal(frasesPage?.mainEntity?.["@type"], "ItemList");
+  assert.equal(frasesPage?.mainEntity?.numberOfItems, 100);
 
   // 404.html debe llevar noindex, follow y no tener scripts inline.
   const notFoundHtml = readFileSync(resolve("public/404.html"), "utf8");

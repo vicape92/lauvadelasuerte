@@ -1,36 +1,36 @@
-export const WELCOME_STORAGE_KEY = "lauvadelasuerte:welcome:v1";
+export type AppRoute =
+  | { kind: "landing"; anchor?: string }
+  | { kind: "creator" }
+  | { kind: "idea"; raw: string }
+  | { kind: "wish"; hash: string };
 
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+const LANDING_ANCHORS = new Set(["como-funciona", "origen", "experimento", "autor"]);
 
-export function createWelcomeTracker(storage?: StorageLike | null) {
-  let memorySeen = false;
+export const CREATOR_HASH = "#crear";
 
-  function hasSeen(): boolean {
-    if (memorySeen) return true;
-    try {
-      return storage?.getItem(WELCOME_STORAGE_KEY) === "1";
-    } catch {
-      return memorySeen;
-    }
+/**
+ * Resuelve la vista inicial a partir del fragmento de URL.
+ * Entrar en la raíz sin hash lleva siempre a la landing page (home),
+ * mientras que #crear, #idea=... y #u=... abren el creador o una uva recibida.
+ */
+export function resolveRoute(hash: string): AppRoute {
+  if (!hash || hash === "#") {
+    return { kind: "landing" };
   }
-
-  function markSeen(): void {
-    memorySeen = true;
-    try {
-      storage?.setItem(WELCOME_STORAGE_KEY, "1");
-    } catch {
-      /* Almacenamiento restringido (modo privado o políticas del navegador). */
-    }
+  if (hash === CREATOR_HASH) {
+    return { kind: "creator" };
   }
-
-  function shouldShow(hasReceivedWish: boolean): boolean {
-    return !hasReceivedWish && !hasSeen();
+  if (hash.startsWith("#idea=")) {
+    return { kind: "idea", raw: hash.slice(6) };
   }
-
-  return { hasSeen, markSeen, shouldShow };
+  if (hash.startsWith("#u=")) {
+    return { kind: "wish", hash };
+  }
+  const anchor = hash.slice(1);
+  if (LANDING_ANCHORS.has(anchor)) {
+    return { kind: "landing", anchor };
+  }
+  return { kind: "wish", hash };
 }
 
 export function enableLightDismissFallback(
