@@ -29,4 +29,10 @@ export const finishes = [
     "linear-gradient(140deg,#fba8bf,#fffced 44%,#ffcbd8 65%,#adabfa)",
     "#ffaccf",
   ],
+  [
+    "Pasión",
+    "Roja Pasión",
+    "radial-gradient(circle at 40% 42%,#ff9bb4,#e61542 46%,#7f0521 84%)",
+    "#ff2456",
+  ],
 ] as const;

@@ -7,8 +7,8 @@ Aplicación web interactiva para crear una uva 3D con un mensaje de Año Nuevo y
 ## ¿Qué hace?
 
 - **Creación personalizada**: escribe un deseo para 2027 (hasta 400 caracteres) con nombres opcionales de remitente y destinatario, o utiliza el botón de sugerencias para inspirarte.
-- **5 acabados 3D para la uva**: *Clásica*, *Cristal*, *Oro*, *Neón* y *Perla*.
-- **7 fondos y motivos 3D interactivos**: *Brindis*, *Campanadas*, *Cotillón*, *Diadema de Feliz 2027*, *Fuegos artificiales*, *Noche de nieve* y *Lavanda*. Todos reaccionan al puntero, al giro de la uva y a los toques en pantalla.
+- **6 acabados 3D para la uva**: *Clásica*, *Cristal*, *Oro*, *Neón*, *Perla* y *Pasión* (*Roja Pasión*).
+- **8 fondos y motivos 3D interactivos**: *Amor*, *Brindis*, *Campanadas*, *Cotillón*, *Diadema de Feliz 2027*, *Fuegos artificiales*, *Noche de nieve* y *Lavanda*. Todos reaccionan al puntero, al giro de la uva y a los toques en pantalla.
 - **Apertura interactiva**: quien recibe el enlace puede girar la uva y abrirla manteniendo pulsado, tocando dos veces o mediante teclado.
 - **Tarjeta 3D descargable para Stories**: tras revelar el mensaje, genera y descarga una tarjeta vertical 3D (formato 9:16) preparada para subir directamente a una Story de Instagram o guardarla de recuerdo.
 - **Enlace cifrado en el dispositivo**: el mensaje viaja cifrado en el propio enlace sin necesidad de crear una cuenta.

@@ -8,7 +8,7 @@ const hash = (a) =>
     "base64url",
   );
 test("Enlaces compatibles y Unicode", async () => {
-  for (let material = 0; material < 5; material++) {
+  for (let material = 0; material < 6; material++) {
     const wish = {
       material,
       from: "Álex",
@@ -22,7 +22,7 @@ test("Enlaces compatibles y Unicode", async () => {
 test("Rechaza enlaces inválidos y expansión excesiva", async () => {
   for (const a of [
     [2, 0, "", "", "a"],
-    [1, 5, "", "", "a"],
+    [1, 6, "", "", "a"],
     [1, 0, {}, "", "a"],
     [1, 0, "", "", " "],
     [1, 0, "x".repeat(31), "", "a"],
@@ -38,18 +38,18 @@ test("Normaliza controles y espacios", async () =>
     (await decode(hash([1, 0, "", "", " Hola\u202e  mundo "]))).message,
     "Hola mundo",
   ));
-test("Los siete fondos viajan en el enlace y se validan", async () => {
-  for (const background of [0, 1, 2, 3, 4, 5, 6]) {
+test("Los ocho fondos viajan en el enlace y se validan", async () => {
+  for (const background of [0, 1, 2, 3, 4, 5, 6, 7]) {
     const w = {
       background,
-      material: 2,
+      material: 5,
       message: "Feliz año",
       from: "",
       to: "",
     };
     assert.deepEqual(await decode(await encode(w)), w);
   }
-  for (const v of [-1, 7, "1", null])
+  for (const v of [-1, 8, "1", null])
     await assert.rejects(decode(hash([2, 0, "", "", "Hola", v])));
 });
 

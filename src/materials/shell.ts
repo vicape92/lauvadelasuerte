@@ -39,6 +39,11 @@ void main(){
  }else if(kind==4.){
  col=mix(vec3(.84,.59,.78),vec3(1.,.965,.84),light)+.075*sin(vec3(0.,2.,4.)+8.*n.y+4.*n.x);
  rim=vec3(1.,.9,.98);
+ }else if(kind==5.){
+ col=mix(vec3(.34,.012,.065),vec3(.96,.085,.23),light)+glow*vec3(.74,.08,.22);
+ col+=vec3(.2,.018,.07)*z*z+.045*sin(9.*n.y+4.*n.x);
+ col+=vec3(.34,.055,.14)*smoothstep(.7,.99,-n.y);
+ rim=vec3(1.,.5,.65);
  }
  // Smooth skin, broad diffuse lighting and two studio reflections.
  col*=.84+.16*smoothstep(.02,.62,z);

@@ -10,6 +10,7 @@ const palettes = [
   ["#300c36", "#622453", "#260d34"],
   ["#080e30", "#242457", "#100d29"],
   ["#05293c", "#145069", "#061f38"],
+  ["#ffd3e2", "#fff1f6", "#ffbfd6"],
 ];
 
 function ornaments(c: Paint, theme: number, random: () => number, gold: CanvasGradient) {
@@ -94,6 +95,24 @@ function ornaments(c: Paint, theme: number, random: () => number, gold: CanvasGr
         c.rotate(tau / 6);
         c.stroke(branch);
       }
+      c.restore();
+    }
+  } else if (theme === 7) {
+    const heart = new Path2D(
+      "M0 8.2 C4.2 4.6 9.8 0.2 9.2 -4.4 C8.6 -8.6 3.2 -9.6 0 -5 C-3.2 -9.6 -8.6 -8.6 -9.2 -4.4 C-9.8 0.2 -4.2 4.6 0 8.2Z",
+    );
+    const heartColors = ["#e6194b", "#ff5c8a", "#ff8fb1", "#c91242", "#f4a79d"];
+    for (let i = 0; i < 38; i++) {
+      const a = (i / 38) * tau + (random() - 0.5) * 0.35;
+      const r = 118 + random() * 175;
+      c.save();
+      c.translate(Math.cos(a) * r, Math.sin(a) * r * 0.84);
+      c.rotate((random() - 0.5) * 0.7);
+      const s = 0.55 + random() * 1.45;
+      c.scale(s, s);
+      c.globalAlpha = 0.58 + random() * 0.4;
+      c.fillStyle = heartColors[i % heartColors.length];
+      c.fill(heart);
       c.restore();
     }
   }

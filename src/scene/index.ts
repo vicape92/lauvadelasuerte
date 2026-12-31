@@ -116,7 +116,7 @@ export function scene(canvas: HTMLCanvasElement) {
     id = kind;
     material.uniforms.kind.value = kind;
     back.material.color.set(
-      ["#9ce938", "#b4efff", "#ffca55", "#420375", "#ffdae3"][kind],
+      ["#9ce938", "#b4efff", "#ffca55", "#420375", "#ffdae3", "#b80d34"][kind],
     );
     core.update(text);
   }
