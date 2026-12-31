@@ -4,7 +4,7 @@ import "./style.css";
 import { finishes } from "../materials/finishes";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
-import type { CapsuleActions, CardDeliveryMode } from "../application/ports";
+import type { CapsuleActions } from "../application/ports";
 import type { BackdropController } from "../scene/backdropTypes";
 import { clean, MESSAGE_LIMIT, validateWish, type Wish } from "../domain/wish";
 import { normalizeRevolutUrl } from "../domain/revolut";
@@ -24,17 +24,13 @@ import {
   invokeNativeShare,
   isCreatorFormDirty,
 } from "./creatorForm";
+import { mountStoryCard, type CardPreviewBridge } from "./storyCard";
+export type { CardPreviewBridge };
 interface Preview {
   set(material: number, message: string): void;
   drag(x: number, y: number): void;
   charge(power: number): void;
   reset(): void;
-}
-export interface CardPreviewBridge {
-  readonly supportsGalleryShare: boolean;
-  prepare(wish: Wish): Promise<string>;
-  prepareDataUrl(wish: Wish): Promise<string>;
-  clear(): void;
 }
 export interface MountController {
   attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController): void;
@@ -285,6 +281,8 @@ export function mount(
   }
   creator.addEventListener("reset", (e) => {
     e.preventDefault();
+    shareStoryCard.clear();
+    cardPreview?.clear();
     resetCreator({ focusMessage: true, announce: true });
   });
   participate.onchange = () => {
@@ -444,6 +442,8 @@ export function mount(
     }
     setupSocial(el("sendSocial"), link.value);
     nativeShareBtn.hidden = !canUseNativeShare(navigator);
+    shareStoryCard.render(w, { delayMs: 60 });
+    share.scrollTop = 0;
     share.showModal();
   };
   el("copy").onclick = async () => {
@@ -470,82 +470,29 @@ export function mount(
   };
   createAnotherBtn.onclick = () => {
     share.close();
+    shareStoryCard.clear();
+    cardPreview?.clear();
     resetCreator({ focusMessage: true });
     notify("Formulario listo para una nueva uva.");
   };
-  const cardBtn = el<HTMLButtonElement>("card");
-  const cardGalleryBtn = el<HTMLButtonElement>("card-gallery");
-  const cardStatus = document.getElementById("card-status");
-  const cardPreviewEl = document.getElementById("card-preview");
-  const cardPreviewLoader = document.getElementById("card-preview-loader");
-  const cardPreviewImg = document.getElementById(
-    "card-preview-img",
-  ) as HTMLImageElement | null;
+  const storyCardDeps = {
+    cardPreview,
+    saveCard: (mode: Parameters<CapsuleActions["saveCard"]>[0]) =>
+      app.saveCard(mode),
+    notify,
+  };
+  const shareStoryCard = mountStoryCard(el("share-card"), storyCardDeps);
+  el("share-card")
+    .querySelector<HTMLButtonElement>('[data-card-action="gallery"]')
+    ?.setAttribute("autofocus", "");
+  const resultStoryCard = mountStoryCard(el("result-card"), storyCardDeps);
   let revealedWish: Wish | undefined;
-  let previewTimer = 0;
-  let previewReady = false;
-
-  function showPreviewLoading() {
-    previewReady = false;
-    if (!cardPreview || !cardPreviewEl || !cardPreviewImg) return;
-    cardPreviewEl.hidden = false;
-    if (cardPreviewLoader) cardPreviewLoader.hidden = false;
-    cardPreviewImg.hidden = true;
-    cardPreviewImg.removeAttribute("src");
-  }
 
   function clearPreview() {
-    clearTimeout(previewTimer);
     revealedWish = undefined;
-    previewReady = false;
+    shareStoryCard.clear();
+    resultStoryCard.clear();
     cardPreview?.clear();
-    if (cardStatus) cardStatus.textContent = "";
-    if (cardPreviewEl) cardPreviewEl.hidden = true;
-    if (cardPreviewLoader) cardPreviewLoader.hidden = false;
-    if (cardPreviewImg) {
-      cardPreviewImg.hidden = true;
-      cardPreviewImg.onload = null;
-      cardPreviewImg.onerror = null;
-      cardPreviewImg.removeAttribute("src");
-    }
-  }
-
-  function loadImage(img: HTMLImageElement, src: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      img.onload = () => {
-        const done = () => resolve();
-        if (typeof img.decode === "function") img.decode().then(done, done);
-        else done();
-      };
-      img.onerror = () => reject(Error("IMG_LOAD"));
-      img.src = src;
-    });
-  }
-
-  async function renderCardPreview(wish: Wish, navId: number) {
-    if (!cardPreview || !cardPreviewEl || !cardPreviewImg) return;
-    if (previewReady) return;
-    showPreviewLoading();
-    try {
-      const blobUrl = await cardPreview.prepare(wish);
-      if (navId !== navigation || !blobUrl) return;
-      try {
-        await loadImage(cardPreviewImg, blobUrl);
-      } catch {
-        // Fallback a data: URL si un proxy o navegador bloquea blob: en <img>
-        if (navId !== navigation) return;
-        const dataUrl = await cardPreview.prepareDataUrl(wish);
-        if (navId !== navigation || !dataUrl) return;
-        await loadImage(cardPreviewImg, dataUrl);
-      }
-      if (navId !== navigation) return;
-      previewReady = true;
-      if (cardPreviewLoader) cardPreviewLoader.hidden = true;
-      cardPreviewImg.hidden = false;
-    } catch {
-      if (navId !== navigation) return;
-      cardPreviewEl.hidden = true;
-    }
   }
 
   const resetGesture = gesture(
@@ -581,13 +528,9 @@ export function mount(
       });
       el("result").hidden = false;
       setTable(received.background ?? 0);
-      cardGalleryBtn.focus({ preventScroll: true });
+      resultStoryCard.focusPrimary({ preventScroll: true });
       // Muestra el spinner de carga al instante y pre-genera la tarjeta 3D tras la explosión.
-      showPreviewLoading();
-      clearTimeout(previewTimer);
-      previewTimer = window.setTimeout(() => {
-        if (current === navigation) void renderCardPreview(received, current);
-      }, 240);
+      resultStoryCard.render(received, { delayMs: 240 });
     },
   );
   let lastHandledUrl = "";
@@ -737,54 +680,6 @@ export function mount(
     goHome();
   });
   el("new").onclick = openCreator;
-  let savingCard = false;
-  async function handleCardAction(
-    mode: CardDeliveryMode,
-    trigger: HTMLButtonElement,
-  ) {
-    if (savingCard) return;
-    savingCard = true;
-    trigger.setAttribute("aria-busy", "true");
-    if (cardStatus) {
-      cardStatus.textContent =
-        mode === "gallery"
-          ? "Preparando tu tarjeta 3D para compartir en Instagram…"
-          : "Guardando tu tarjeta 3D en Descargas…";
-    }
-    try {
-      if (mode === "gallery" && cardPreview && !cardPreview.supportsGalleryShare) {
-        if (revealedWish && !previewReady) {
-          await renderCardPreview(revealedWish, navigation);
-        }
-        cardPreviewEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        if (cardStatus) {
-          cardStatus.textContent =
-            "Pulsa «Guardar en Descargas» o mantén pulsada la imagen de abajo para guardarla en tu Galería y subirla a tu Story de Instagram.";
-        }
-        return;
-      }
-      await app.saveCard(mode);
-      if (revealedWish && !previewReady) {
-        void renderCardPreview(revealedWish, navigation);
-      }
-      if (cardStatus) {
-        cardStatus.textContent =
-          mode === "gallery"
-            ? "Elige Instagram Stories para compartirla o «Guardar imagen» para guardarla en tu Galería."
-            : "Imagen guardada en Descargas (uva-2027-story.png). Ya puedes subirla a tu historia de Instagram.";
-      }
-    } catch {
-      const msg = "No se pudo guardar la tarjeta. Vuelve a intentarlo.";
-      if (cardStatus) cardStatus.textContent = msg;
-      notify(msg);
-    } finally {
-      savingCard = false;
-      trigger.removeAttribute("aria-busy");
-    }
-  }
-  cardBtn.onclick = () => void handleCardAction("download", cardBtn);
-  cardGalleryBtn.onclick = () =>
-    void handleCardAction("gallery", cardGalleryBtn);
   window.addEventListener("popstate", () => void route());
   window.addEventListener("hashchange", () => void route());
   void route({ force: true });
@@ -818,6 +713,18 @@ export function mount(
       setTable(currentTheme);
     } else {
       activate2DFallback();
+    }
+    if (model || backdrop) {
+      if (revealedWish) {
+        cardPreview?.clear();
+        resultStoryCard.render(revealedWish, { force: true });
+      } else if (share.open) {
+        const createdWish = shareStoryCard.getWish();
+        if (createdWish) {
+          cardPreview?.clear();
+          shareStoryCard.render(createdWish, { force: true });
+        }
+      }
     }
   }
 
