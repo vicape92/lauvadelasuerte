@@ -14,7 +14,11 @@ import {
   parseCounterBase,
 } from "../domain/counter";
 import { requestAndSolveChallenge, type SolvedPow } from "../adapters/pow";
-import { createWelcomeTracker, enableLightDismissFallback } from "./welcome";
+import {
+  CREATOR_HASH,
+  enableLightDismissFallback,
+  resolveRoute,
+} from "./welcome";
 import {
   canUseNativeShare,
   invokeNativeShare,
@@ -46,6 +50,7 @@ export function mount(
   let activeMaterial = 0;
   let activeText = "";
   let starsBuilt = false;
+  const homeTitle = document.title;
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) =>
     document.getElementById(id) as T;
@@ -54,20 +59,14 @@ export function mount(
     to = el<HTMLInputElement>("to");
   const link = el<HTMLInputElement>("link"),
     share = el<HTMLDialogElement>("share"),
-    welcome = el<HTMLDialogElement>("welcome"),
     open = el<HTMLButtonElement>("open");
-  let storage: Storage | null = null;
-  try {
-    storage = window.localStorage;
-  } catch {
-    storage = null;
-  }
-  const welcomeTracker = createWelcomeTracker(storage);
+  const landingHero = el("landing-hero"),
+    landingDetails = el("landing-details"),
+    siteFooter = el("site-footer"),
+    landingTitle = el("landing-title"),
+    creatorTitle = el("creator-title"),
+    brandHome = el<HTMLAnchorElement>("brand-home");
   enableLightDismissFallback();
-  welcome.addEventListener("close", () => {
-    welcomeTracker.markSeen();
-    welcome.returnValue = "";
-  });
   const defaultMaterial = 0;
   let material = defaultMaterial;
   let currentTheme = 0;
@@ -168,13 +167,21 @@ export function mount(
   const counterEl = el("grape-counter");
   const countNumEl = el("grape-count");
   const countLabelEl = el("grape-count-label");
+  const landingCounterEl = el("landing-counter");
+  const landingCountNumEl = el("landing-grape-count");
+  const landingCountLabelEl = el("landing-grape-count-label");
   let displayedGrapes = parseCounterBase(
     config.counterBase ?? import.meta.env.VITE_GRAPE_COUNTER_BASE,
   );
   function renderGrapeCounter(total: number) {
-    countNumEl.textContent = formatGrapeCount(total);
-    countLabelEl.textContent = grapeCountLabel(total);
+    const formatted = formatGrapeCount(total);
+    const label = grapeCountLabel(total);
+    countNumEl.textContent = formatted;
+    countLabelEl.textContent = label;
     counterEl.hidden = false;
+    landingCountNumEl.textContent = formatted;
+    landingCountLabelEl.textContent = label;
+    landingCounterEl.hidden = false;
   }
   renderGrapeCounter(displayedGrapes);
   void (async () => {
@@ -299,6 +306,12 @@ export function mount(
     "Que este año te atrevas a empezar eso que tanto te ilusiona.",
     "Que tengamos salud, tiempo y mil excusas para vernos.",
     "Que la vida te devuelva todo lo bonito que das.",
+    "Que en 2027 puedas soltar ese peso que llevas tiempo cargando y volver a respirar tranquilo.",
+    "Aunque brindemos a kilómetros de distancia, hoy mi primera uva va dedicada a ti. ¡Feliz 2027!",
+    "Que 2027 te regale la tranquilidad que te mereces y más tardes sin mirar el reloj.",
+    "Mi deseo para ti en 2027 es sencillo: que te cuides tanto como cuidas a quienes quieres.",
+    "Que el año nuevo nos traiga abrazos largos, pocas prisas y muchas celebraciones juntos.",
+    "Te deseo un 2027 más amable, con menos batallas y más momentos de paz verdadera.",
   ];
   let idea = Math.floor(Math.random() * ideas.length);
   el("idea").onclick = () => {
@@ -453,7 +466,7 @@ export function mount(
   el("preview").onclick = () => {
     share.close();
     history.pushState(null, "", link.value);
-    route();
+    void route({ force: true });
   };
   createAnotherBtn.onclick = () => {
     share.close();
@@ -577,10 +590,44 @@ export function mount(
       }, 240);
     },
   );
-  async function route() {
+  let lastHandledUrl = "";
+
+  function setViewVisibility(view: "landing" | "creator" | "receiving") {
+    const isLanding = view === "landing";
+    const isCreator = view === "creator";
+    const isReceiving = view === "receiving";
+    document.body.className = isLanding ? "landing" : isReceiving ? "receiving" : "";
+    landingHero.hidden = !isLanding;
+    landingDetails.hidden = !isLanding;
+    siteFooter.hidden = !isLanding;
+    el("creator").hidden = !isCreator;
+    el("options").hidden = isReceiving;
+    el("result").hidden = true;
+    el("fallback").hidden = !threeSettled || !!model;
+    for (const id of ["intro", "open", "hold"]) el(id).hidden = !isReceiving;
+  }
+
+  async function route(
+    options: { force?: boolean; focusTarget?: HTMLElement } = {},
+  ) {
+    const currentUrl = location.pathname + location.hash;
+    if (!options.force && currentUrl === lastHandledUrl) return;
+    lastHandledUrl = currentUrl;
+
     const current = ++navigation;
+    const parsed = resolveRoute(location.hash);
+
+    // Si el usuario navega a una sección interna de la home ya abierta, solo desplazar.
+    if (
+      parsed.kind === "landing" &&
+      parsed.anchor &&
+      document.body.classList.contains("landing")
+    ) {
+      document.getElementById(parsed.anchor)?.scrollIntoView();
+      return;
+    }
+
     share.close();
-    if (welcome.open) welcome.close();
     participate.checked = false;
     resetPow();
     resetGesture();
@@ -588,59 +635,108 @@ export function mount(
     model?.reset();
     backdrop?.setCharge(0);
 
-    let prefilledIdea = false;
-    let rawHash = location.hash;
-    if (rawHash.startsWith("#idea=")) {
-      try {
-        const decoded = clean(decodeURIComponent(rawHash.slice(6)));
-        if (decoded) {
-          message.value = Array.from(decoded).slice(0, MESSAGE_LIMIT).join("");
-          prefilledIdea = true;
-          welcomeTracker.markSeen();
-        }
-      } catch {
-        /* Ignorar fragmento #idea= mal formado. */
+    if (parsed.kind === "landing") {
+      await app.receive("");
+      if (current !== navigation) return;
+      setViewVisibility("landing");
+      setTable(Number(theme.value));
+      update();
+      document.title = homeTitle;
+      if (parsed.anchor) {
+        document.getElementById(parsed.anchor)?.scrollIntoView();
+      } else {
+        window.scrollTo(0, 0);
+        options.focusTarget?.focus({ preventScroll: true });
       }
-      rawHash = "";
-      history.replaceState(null, "", "/");
+      return;
     }
 
-    const result = await app.receive(rawHash);
+    if (parsed.kind === "creator" || parsed.kind === "idea") {
+      let prefilledIdea = false;
+      if (parsed.kind === "idea") {
+        try {
+          const decoded = clean(decodeURIComponent(parsed.raw));
+          if (decoded) {
+            message.value = Array.from(decoded).slice(0, MESSAGE_LIMIT).join("");
+            prefilledIdea = true;
+          }
+        } catch {
+          /* Ignorar fragmento #idea= mal formado. */
+        }
+        history.replaceState(null, "", "/" + CREATOR_HASH);
+        lastHandledUrl = location.pathname + location.hash;
+      }
+      await app.receive("");
+      if (current !== navigation) return;
+      setViewVisibility("creator");
+      setTable(Number(theme.value));
+      update();
+      document.title = "Crea tu uva · La Uva de la Suerte 2027";
+      if (prefilledIdea) notify("Frase lista en tu uva. Personalízala y compártela.");
+      window.scrollTo(0, 0);
+      options.focusTarget?.focus({ preventScroll: true });
+      return;
+    }
+
+    const result = await app.receive(parsed.hash);
     if (current !== navigation) return;
     const received = result.mode === "closed" ? result.wish : undefined;
     const invalidLink = result.mode === "creator" && result.invalid;
     if (invalidLink) {
-      history.replaceState(null, "", "/");
+      history.replaceState(null, "", "/" + CREATOR_HASH);
+      lastHandledUrl = location.pathname + location.hash;
       notify("El enlace está incompleto o dañado. Puedes crear otra uva.");
     }
-    document.body.className = received ? "receiving" : "";
-    el("result").hidden = true;
-    el("fallback").hidden = !threeSettled || !!model;
-    for (const id of ["intro", "open", "hold"]) el(id).hidden = !received;
-    for (const id of ["creator", "options"]) el(id).hidden = !!received;
-    setTable(received ? (received.background ?? 0) : Number(theme.value));
     if (received) {
+      setViewVisibility("receiving");
+      setTable(received.background ?? 0);
       el("intro").textContent =
         (received.from ? received.from + " te envía" : "Te han enviado") +
         " una uva de la suerte para 2027";
       activeMaterial = received.material;
       activeText = received.message;
       model?.set(activeMaterial, activeText);
+      document.title = "Te han enviado una Uva de la Suerte · 2027";
     } else {
+      setViewVisibility("creator");
+      setTable(Number(theme.value));
       update();
-      if (prefilledIdea) notify("Frase lista en tu uva. Personalízala y compártela.");
+      document.title = "Crea tu uva · La Uva de la Suerte 2027";
     }
     window.scrollTo(0, 0);
-    if (!invalidLink && !prefilledIdea && welcomeTracker.shouldShow(!!received) && !welcome.open) {
-      welcomeTracker.markSeen();
-      welcome.showModal();
-    }
   }
-  el("new").onclick = () => {
-    welcomeTracker.markSeen();
-    history.pushState(null, "", "/");
-    route();
-  };
+
+  function openCreator() {
+    if (location.pathname !== "/" || location.hash !== CREATOR_HASH) {
+      history.pushState(null, "", "/" + CREATOR_HASH);
+    }
+    void route({ force: true, focusTarget: creatorTitle });
+  }
+
+  function goHome() {
+    if (location.pathname !== "/" || location.hash !== "") {
+      history.pushState(null, "", "/");
+    }
+    void route({ force: true, focusTarget: landingTitle });
+  }
+
+  document
+    .querySelectorAll<HTMLElement>("[data-open-creator]")
+    .forEach((btn) => btn.addEventListener("click", openCreator));
+  document
+    .querySelectorAll<HTMLElement>("[data-go-home]")
+    .forEach((btn) => btn.addEventListener("click", goHome));
+  brandHome.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    if (document.body.classList.contains("landing") && !location.hash) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      landingTitle.focus({ preventScroll: true });
+      return;
+    }
+    goHome();
+  });
+  el("new").onclick = openCreator;
   let savingCard = false;
   async function handleCardAction(
     mode: CardDeliveryMode,
@@ -689,8 +785,9 @@ export function mount(
   cardBtn.onclick = () => void handleCardAction("download", cardBtn);
   cardGalleryBtn.onclick = () =>
     void handleCardAction("gallery", cardGalleryBtn);
-  window.addEventListener("hashchange", route);
-  route();
+  window.addEventListener("popstate", () => void route());
+  window.addEventListener("hashchange", () => void route());
+  void route({ force: true });
 
   function attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController) {
     threeSettled = true;
