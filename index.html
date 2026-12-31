@@ -318,46 +318,7 @@
           <h2 id="wish"></h2>
           <p id="author"></p>
         </div>
-        <div class="story-card-box">
-          <div class="story-actions">
-            <button
-              type="button"
-              class="story-btn"
-              id="card-gallery"
-            >
-              <svg aria-hidden="true"><use href="#ig-story" /></svg>
-              <span>Compartir en Instagram</span>
-            </button>
-            <button
-              type="button"
-              class="story-gallery-btn"
-              id="card"
-            >
-              <svg aria-hidden="true"><use href="#download" /></svg>
-              <span>Guardar en Descargas</span>
-            </button>
-          </div>
-          <p id="card-status" class="story-status" role="status" aria-live="polite"></p>
-          <figure id="card-preview" class="story-preview" hidden>
-            <div class="story-preview-frame">
-              <div id="card-preview-loader" class="story-preview-loader" role="status" aria-live="polite">
-                <progress
-                  class="loading-spinner"
-                  aria-label="Generando vista previa de la tarjeta 3D"
-                ></progress>
-                <span>Preparando tarjeta 3D…</span>
-              </div>
-              <img
-                id="card-preview-img"
-                hidden
-                alt="Tarjeta 3D vertical de tu deseo para 2027 lista para guardar en la galería o subir a tu historia de Instagram"
-              />
-            </div>
-            <figcaption>
-              ¿En iPhone o desde WhatsApp/Instagram? Mantén pulsada la imagen para guardarla directamente en Fotos o Galería.
-            </figcaption>
-          </figure>
-        </div>
+        <div id="result-card"></div>
         <div class="social" id="resend"></div>
         <button id="new" class="primary">Envía tu propia uva</button
         ><a class="donate" hidden
@@ -580,25 +541,81 @@
       </div>
       <p role="status" hidden></p>
     </template>
+    <template id="story-card-template">
+      <div class="story-card-box">
+        <p class="story-card-title">Tu tarjeta 3D · 9:16</p>
+        <figure class="story-preview" hidden>
+          <div class="story-preview-frame">
+            <div class="story-preview-loader">
+              <progress
+                class="loading-spinner"
+                aria-label="Generando vista previa de la tarjeta 3D"
+              ></progress>
+              <span>Preparando tarjeta 3D…</span>
+            </div>
+            <img
+              hidden
+              alt="Tarjeta 3D vertical de tu deseo para 2027 lista para guardar en la galería o subir a tu historia de Instagram"
+            />
+          </div>
+          <figcaption>
+            ¿En iPhone o desde WhatsApp/Instagram? Mantén pulsada la imagen para guardarla directamente en Fotos o Galería.
+          </figcaption>
+        </figure>
+        <div class="story-actions">
+          <button
+            type="button"
+            class="story-btn"
+            data-card-action="gallery"
+          >
+            <svg aria-hidden="true"><use href="#ig-story" /></svg>
+            <span>Compartir en Instagram</span>
+          </button>
+          <button
+            type="button"
+            class="story-gallery-btn"
+            data-card-action="download"
+          >
+            <svg aria-hidden="true"><use href="#download" /></svg>
+            <span>Guardar en Descargas</span>
+          </button>
+        </div>
+        <p class="story-status" role="status" aria-live="polite"></p>
+      </div>
+    </template>
     <dialog id="share" closedby="any" aria-labelledby="share-title">
       <button type="button" class="close" aria-label="Cerrar">×</button>
-      <h2 id="share-title">Tu uva está lista</h2>
-      <div id="sendSocial" class="social"></div>
-      <input id="link" readonly aria-label="Enlace del mensaje" />
-      <button type="button" id="copy" class="primary" autofocus>
-        Copiar enlace
-      </button>
-      <button type="button" id="native-share" class="secondary share-native" hidden>
-        <svg aria-hidden="true"><use href="#share-icon" /></svg>Compartir con otra app
-      </button>
-      <div class="share-actions">
-        <button type="button" id="preview" class="secondary">Vista previa</button>
-        <button type="button" id="create-another" class="secondary">Crear otra uva</button>
+      <div class="share-head">
+        <h2 id="share-title">Tu uva está lista</h2>
+        <p class="share-subtitle">
+          Descarga tu tarjeta 3D o comparte el enlace privado para que abran su uva.
+        </p>
       </div>
-      <a class="donate donate-subtle" hidden
-        ><svg aria-hidden="true"><use href="#revolut" /></svg
-        ><span>¿Te ha gustado? Apoya con Revolut</span></a
-      >
+      <div class="share-grid">
+        <div id="share-card" class="share-card-slot"></div>
+        <div class="share-link-panel">
+          <p class="share-panel-title">Comparte el enlace interactivo</p>
+          <p class="share-panel-lead">
+            Quien abra este enlace privado podrá girar y abrir la uva 3D para descubrir tu deseo.
+          </p>
+          <div id="sendSocial" class="social"></div>
+          <input id="link" readonly aria-label="Enlace del mensaje" />
+          <button type="button" id="copy" class="primary">
+            Copiar enlace
+          </button>
+          <button type="button" id="native-share" class="secondary share-native" hidden>
+            <svg aria-hidden="true"><use href="#share-icon" /></svg>Compartir con otra app
+          </button>
+          <div class="share-actions">
+            <button type="button" id="preview" class="secondary">Probar apertura</button>
+            <button type="button" id="create-another" class="secondary">Crear otra uva</button>
+          </div>
+          <a class="donate donate-subtle" hidden
+            ><svg aria-hidden="true"><use href="#revolut" /></svg
+            ><span>¿Te ha gustado? Apoya con Revolut</span></a
+          >
+        </div>
+      </div>
       <div id="receipt" hidden>
         <div class="receipt-head">
           <p id="receipt-status" role="status"></p>

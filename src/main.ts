@@ -1,5 +1,9 @@
 import { capsule } from "./application/capsule";
-import { mount, type CardPreviewBridge } from "./ui/browser";
+import { mount } from "./ui/browser";
+import {
+  storyCardWishKey,
+  type CardPreviewBridge,
+} from "./ui/storyCard";
 import type { BackdropController } from "./scene/backdropTypes";
 import type { Wish } from "./domain/wish";
 import * as sound from "./audio";
@@ -15,17 +19,13 @@ type SceneController = ReturnType<typeof import("./scene").scene>;
 let model: SceneController | undefined;
 let backdrop: BackdropController | undefined;
 
-// Cache the generated 3D Story PNG per revealed wish so iOS/Android Web Share
+// Cache the generated 3D Story PNG per wish so iOS/Android Web Share
 // fires synchronously on tap (preserving user activation) and repeated saves are instant.
 let cachedKey = "";
 let cachedFile: File | undefined;
 let cachedUrl: string | undefined;
 let pendingKey = "";
 let pendingCard: Promise<File> | undefined;
-
-function wishKey(w: Wish): string {
-  return `${w.material}|${w.background ?? 0}|${w.to}|${w.from}|${w.message}`;
-}
 
 function clearCardCache() {
   cachedKey = "";
@@ -39,10 +39,11 @@ function clearCardCache() {
 }
 
 async function getOrCreateCardFile(wish: Wish): Promise<File> {
-  const key = wishKey(wish);
+  const key = storyCardWishKey(wish);
   if (cachedFile && cachedKey === key) return cachedFile;
   if (pendingCard && pendingKey === key) return pendingCard;
   pendingKey = key;
+  model?.set(wish.material, wish.message);
   const task = makeCard(wish, model?.capture, backdrop?.captureCard).then(
     (file) => {
       if (pendingKey === key) {
@@ -100,7 +101,7 @@ const app = capsule({
   },
   cards: {
     async share(wish, mode) {
-      const key = wishKey(wish);
+      const key = storyCardWishKey(wish);
       // Use already-cached file immediately without awaiting if pre-generated
       const file =
         cachedFile && cachedKey === key

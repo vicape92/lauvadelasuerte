@@ -28,8 +28,8 @@ function fixture() {
       },
     },
     cards: {
-      async share(w) {
-        calls.push(w);
+      async share(w, mode) {
+        calls.push(mode ? { wish: w, mode } : w);
       },
     },
   });
@@ -74,4 +74,31 @@ test("Una apertura pendiente no sustituye una ruta posterior", async () => {
   await app.receive("");
   await first;
   assert.equal(app.reveal(), undefined);
+});
+
+test("Al crear una uva se puede descargar su tarjeta directamente sin romper el modo receptor", async () => {
+  const { app, calls } = fixture();
+  await assert.rejects(app.saveCard("download"));
+
+  await app.create({ ...wish, message: " Feliz   año " });
+  await app.saveCard("download");
+  await app.saveCard("gallery");
+  assert.deepEqual(calls, [
+    wish,
+    { wish, mode: "download" },
+    { wish, mode: "gallery" },
+  ]);
+
+  // Navegar a una ruta vacía descarta la uva recién creada.
+  await app.receive("");
+  await assert.rejects(app.saveCard("download"));
+
+  // Si un receptor ya abrió una uva y se re-cifra para reenviar, mantiene la uva revelada.
+  calls.length = 0;
+  await app.receive("#test");
+  app.reveal();
+  const reEncoded = { ...wish, message: "Otro deseo distinto" };
+  await app.create(reEncoded);
+  await app.saveCard("download");
+  assert.deepEqual(calls, ["open", reEncoded, { wish, mode: "download" }]);
 });

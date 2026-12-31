@@ -11,6 +11,11 @@ import {
   SHARE_TITLE,
 } from "../src/ui/creatorForm.ts";
 
+import {
+  getCardStatusText,
+  storyCardWishKey,
+} from "../src/ui/storyCard.ts";
+
 const defaults = { material: 0, theme: 1 };
 
 test("isCreatorFormDirty detecta cualquier cambio respecto al estado inicial", () => {
@@ -178,4 +183,53 @@ test("El proyecto colectivo del 5 de enero de 2027 y Zero Data Retention figuran
     assert.match(readme, /5 de enero de 2027/);
     assert.match(readme, /Zero Data Retention/);
   }
+});
+
+test("La tarjeta 3D y su vista previa están unificadas en creador (#share) y receptor (#result)", () => {
+  const wishA = {
+    material: 2,
+    background: 5,
+    to: "Ana",
+    from: "Víctor",
+    message: "Feliz 2027",
+  };
+  const wishB = { ...wishA, material: 3 };
+  assert.notEqual(storyCardWishKey(wishA), storyCardWishKey(wishB));
+  assert.equal(
+    storyCardWishKey({ ...wishA, background: undefined }),
+    storyCardWishKey({ ...wishA, background: 0 }),
+  );
+  assert.match(getCardStatusText("loading", "download"), /Descargas/);
+  assert.match(getCardStatusText("loading", "gallery"), /Instagram/);
+  assert.match(getCardStatusText("success", "download"), /uva-2027-story\.png/);
+  assert.match(getCardStatusText("fallbackGallery", "gallery"), /vista previa/i);
+  assert.match(getCardStatusText("error"), /No se pudo guardar/);
+
+  const html = readFileSync(resolve("index.html"), "utf8");
+  const tplMatch = html.match(
+    /<template id="story-card-template">[\s\S]*?<\/template>/,
+  );
+  assert.ok(tplMatch, 'Debe existir <template id="story-card-template">');
+  assert.match(tplMatch[0], /data-card-action="gallery"/);
+  assert.match(tplMatch[0], /data-card-action="download"/);
+  assert.match(tplMatch[0], /class="story-preview"/);
+  assert.match(tplMatch[0], /class="loading-spinner"/);
+
+  const shareMatch = html.match(/<dialog id="share"[\s\S]*?<\/dialog>/);
+  assert.ok(shareMatch);
+  const shareCardIdx = shareMatch[0].indexOf('id="share-card"');
+  const receiptIdx = shareMatch[0].indexOf('id="receipt"');
+  assert.ok(
+    shareCardIdx > 0 && shareCardIdx < receiptIdx,
+    "#share-card debe aparecer dentro de #share antes de #receipt",
+  );
+
+  const resultMatch = html.match(/<section hidden id="result"[\s\S]*?<\/section>/);
+  assert.ok(resultMatch);
+  assert.match(resultMatch[0], /id="result-card"/);
+
+  const browserTs = readFileSync(resolve("src/ui/browser.ts"), "utf8");
+  assert.match(browserTs, /mountStoryCard\(el\("share-card"\)/);
+  assert.match(browserTs, /mountStoryCard\(el\("result-card"\)/);
+  assert.match(browserTs, /shareStoryCard\.render\(w/);
 });
