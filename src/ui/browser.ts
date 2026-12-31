@@ -440,12 +440,19 @@ export function mount(
         }
       });
     }
-    setupSocial(el("sendSocial"), link.value);
+    setupSocial(el("sendSocial"), link.value, socialCardFor(w));
     nativeShareBtn.hidden = !canUseNativeShare(navigator);
     shareStoryCard.render(w, { delayMs: 60 });
     share.scrollTop = 0;
     share.showModal();
   };
+  function socialCardFor(wish: Wish) {
+    if (!cardPreview) return undefined;
+    return {
+      getFile: () => cardPreview.getCachedFile(wish),
+      prepareFile: () => cardPreview.prepareFile(wish),
+    };
+  }
   el("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(link.value);
@@ -458,7 +465,12 @@ export function mount(
   el<HTMLInputElement>("withdraw-code").onclick = (e) =>
     (e.currentTarget as HTMLInputElement).select();
   nativeShareBtn.onclick = async () => {
-    const outcome = await invokeNativeShare(link.value, navigator);
+    const wish = shareStoryCard.getWish();
+    const file = wish
+      ? (cardPreview?.getCachedFile(wish) ??
+        (await cardPreview?.prepareFile(wish).catch(() => undefined)))
+      : undefined;
+    const outcome = await invokeNativeShare(link.value, navigator, file);
     if (outcome === "error") {
       notify("No se pudo abrir el menú de compartir. Puedes copiar el enlace.");
     }
@@ -522,7 +534,9 @@ export function mount(
       el("resend").replaceChildren();
       // También al reenviar una uva antigua se genera un enlace cifrado.
       void app.create(received).then((url) => {
-        if (current === navigation) setupSocial(el("resend"), url);
+        if (current === navigation) {
+          setupSocial(el("resend"), url, socialCardFor(received));
+        }
       }).catch(() => {
         if (current === navigation) notify("No se pudo cifrar el enlace para reenviarlo.");
       });

@@ -3,6 +3,8 @@ import type { Wish } from "../domain/wish.ts";
 
 export interface CardPreviewBridge {
   readonly supportsGalleryShare: boolean;
+  getCachedFile(wish: Wish): File | undefined;
+  prepareFile(wish: Wish): Promise<File>;
   prepare(wish: Wish): Promise<string>;
   prepareDataUrl(wish: Wish): Promise<string>;
   clear(): void;
