@@ -7,7 +7,8 @@ export type InteractionKind =
   | "confetti"
   | "boing"
   | "firework"
-  | "frost";
+  | "frost"
+  | "love";
 
 export interface WorldFrame {
   /** Frame delta in seconds (clamped <= 0.05). */
@@ -91,4 +92,5 @@ export const THEME_HINTS: readonly string[] = [
   "Arrastra la uva · Toca la diadema para hacerla vibrar",
   "Arrastra la uva · Toca el cielo para lanzar fuegos",
   "Arrastra la uva · Toca el fondo para agitar la nieve",
+  "Arrastra la uva · Toca el fondo para lanzar corazones",
 ];

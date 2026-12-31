@@ -21,6 +21,7 @@ import { createCotillonWorld } from "./worlds/cotillon";
 import { createDiademaWorld } from "./worlds/diadema";
 import { createFuegosWorld } from "./worlds/fuegos";
 import { createNieveWorld } from "./worlds/nieve";
+import { createAmorWorld } from "./worlds/amor";
 
 const WORLD_FACTORIES: ReadonlyArray<(p: PerformanceProfile) => ThemeWorld> = [
   createLavandaWorld,
@@ -30,6 +31,7 @@ const WORLD_FACTORIES: ReadonlyArray<(p: PerformanceProfile) => ThemeWorld> = [
   createDiademaWorld,
   createFuegosWorld,
   createNieveWorld,
+  createAmorWorld,
 ];
 
 const INTERACTIVE_UI_SELECTOR =

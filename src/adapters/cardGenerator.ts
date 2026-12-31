@@ -61,7 +61,13 @@ export async function makeCard(
   if (bgId !== 4) {
     c.save();
     c.font = '800 40px "Manrope Variable", sans-serif';
-    c.fillStyle = dark ? "#ffe4a8" : bgId ? "#7e480a" : "#622ed0";
+    c.fillStyle = dark
+      ? "#ffe4a8"
+      : bgId === 7
+        ? "#9e143e"
+        : bgId
+          ? "#7e480a"
+          : "#622ed0";
     c.shadowColor = dark ? "rgba(8, 6, 24, 0.55)" : "rgba(255, 255, 255, 0.7)";
     c.shadowBlur = 14;
     c.fillText("✦   LA UVA DE LA SUERTE · 2027   ✦", 540, 148);
@@ -73,7 +79,11 @@ export async function makeCard(
   const shadow = c.createRadialGradient(540, shadowY, 18, 540, shadowY, 210);
   shadow.addColorStop(
     0,
-    dark ? "rgba(6, 4, 20, 0.48)" : "rgba(84, 44, 128, 0.22)",
+    dark
+      ? "rgba(6, 4, 20, 0.48)"
+      : bgId === 7
+        ? "rgba(156, 24, 66, 0.24)"
+        : "rgba(84, 44, 128, 0.22)",
   );
   shadow.addColorStop(1, "rgba(0, 0, 0, 0)");
   c.save();
@@ -112,7 +122,9 @@ export async function makeCard(
   c.fillStyle = dark ? "rgba(18, 14, 40, 0.72)" : "rgba(255, 253, 255, 0.84)";
   c.shadowColor = dark
     ? "rgba(4, 2, 16, 0.45)"
-    : "rgba(92, 52, 146, 0.14)";
+    : bgId === 7
+      ? "rgba(158, 20, 62, 0.16)"
+      : "rgba(92, 52, 146, 0.14)";
   c.shadowBlur = 46;
   c.shadowOffsetY = 18;
   c.fill();
@@ -130,12 +142,20 @@ export async function makeCard(
   c.lineWidth = 1.25;
   c.strokeStyle = dark
     ? "rgba(255, 255, 255, 0.1)"
-    : "rgba(116, 66, 214, 0.1)";
+    : bgId === 7
+      ? "rgba(196, 26, 78, 0.12)"
+      : "rgba(116, 66, 214, 0.1)";
   c.stroke();
   c.restore();
 
   // 6. Accessible high-contrast typography inside the glass card
-  const accentText = dark ? "#ffe09c" : bgId ? "#864b07" : "#642ad1";
+  const accentText = dark
+    ? "#ffe09c"
+    : bgId === 7
+      ? "#a81442"
+      : bgId
+        ? "#864b07"
+        : "#642ad1";
   const bodyText = dark ? "#fffbf2" : "#241538";
   const maxTextW = 804;
 

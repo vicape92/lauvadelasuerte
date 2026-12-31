@@ -21,9 +21,9 @@ export function validateWish(input: Wish): Wish {
   if (
     !Number.isInteger(material) ||
     material < 0 ||
-    material > 4 ||
+    material > 5 ||
     (background !== undefined &&
-      (!Number.isInteger(background) || background < 0 || background > 6))
+      (!Number.isInteger(background) || background < 0 || background > 7))
   )
     throw Error("Formato");
   const [from, to, message] = [input.from, input.to, input.message].map(

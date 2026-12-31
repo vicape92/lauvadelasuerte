@@ -47,6 +47,64 @@ export function createStarGeometry(
 }
 
 /**
+ * Plump sculpted 3D beveled heart geometry for romantic scenes.
+ */
+export function createHeartGeometry(
+  size = 0.2,
+  detailScale = 1,
+): T.ExtrudeGeometry {
+  const s = size;
+  const shape = new T.Shape();
+  shape.moveTo(0, -0.82 * s);
+  shape.bezierCurveTo(
+    0.42 * s,
+    -0.46 * s,
+    0.98 * s,
+    -0.02 * s,
+    0.92 * s,
+    0.44 * s,
+  );
+  shape.bezierCurveTo(
+    0.86 * s,
+    0.86 * s,
+    0.32 * s,
+    0.96 * s,
+    0,
+    0.5 * s,
+  );
+  shape.bezierCurveTo(
+    -0.32 * s,
+    0.96 * s,
+    -0.86 * s,
+    0.86 * s,
+    -0.92 * s,
+    0.44 * s,
+  );
+  shape.bezierCurveTo(
+    -0.98 * s,
+    -0.02 * s,
+    -0.42 * s,
+    -0.46 * s,
+    0,
+    -0.82 * s,
+  );
+  shape.closePath();
+
+  const geo = new T.ExtrudeGeometry(shape, {
+    depth: s * 0.28,
+    bevelEnabled: true,
+    bevelSegments: detailScale < 0.7 ? 2 : 3,
+    curveSegments: detailScale < 0.7 ? 10 : 16,
+    steps: 1,
+    bevelSize: s * 0.14,
+    bevelThickness: s * 0.16,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * True 3D 6-fold branched crystalline snowflake geometry (extruded & beveled).
  */
 export function createSnowflakeGeometry(radius = 0.24): T.ExtrudeGeometry {
