@@ -76,6 +76,14 @@ function fileToDataUrl(file: File): Promise<string> {
 
 const cardPreview: CardPreviewBridge = {
   supportsGalleryShare: canShareImageFile(),
+  getCachedFile(wish) {
+    return cachedFile && cachedKey === storyCardWishKey(wish)
+      ? cachedFile
+      : undefined;
+  },
+  prepareFile(wish) {
+    return getOrCreateCardFile(wish);
+  },
   async prepare(wish) {
     await getOrCreateCardFile(wish);
     return cachedUrl ?? "";

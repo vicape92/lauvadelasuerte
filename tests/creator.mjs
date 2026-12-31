@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  canShareCardWithLinkProbe,
   canUseNativeShare,
+  createCardWithLinkSharePayload,
   createNativeSharePayload,
+  invokeCardWithLinkShare,
   invokeNativeShare,
   isCreatorFormDirty,
+  isMobileShareContext,
   SHARE_TEXT,
   SHARE_TITLE,
 } from "../src/ui/creatorForm.ts";
@@ -232,4 +236,93 @@ test("La tarjeta 3D y su vista previa están unificadas en creador (#share) y re
   assert.match(browserTs, /mountStoryCard\(el\("share-card"\)/);
   assert.match(browserTs, /mountStoryCard\(el\("result-card"\)/);
   assert.match(browserTs, /shareStoryCard\.render\(w/);
+});
+
+test("Compartir en redes adjunta la imagen de la tarjeta junto al enlace cuando el navegador lo admite", async () => {
+  const url = "https://lauvadelasuerte.es/uva/#u=3.abc";
+  const file = new File([new Uint8Array([137, 80, 78, 71])], "uva-2027-story.png", {
+    type: "image/png",
+  });
+
+  // 1. Navegador que admite files + title + text (móvil iOS/Android -> WhatsApp, X, Instagram)
+  const sharedPayloads = [];
+  const navWithFiles = {
+    canShare(data) {
+      return Array.isArray(data?.files) && data.files.length === 1;
+    },
+    async share(data) {
+      sharedPayloads.push(data);
+    },
+  };
+  assert.equal(canShareCardWithLinkProbe(url, navWithFiles), true);
+  assert.deepEqual(createCardWithLinkSharePayload(url, file, navWithFiles), {
+    files: [file],
+    title: SHARE_TITLE,
+    text: `${SHARE_TEXT}\n${url}`,
+  });
+  assert.equal(await invokeCardWithLinkShare(url, file, navWithFiles), "shared");
+  assert.equal(await invokeNativeShare(url, navWithFiles, file), "shared");
+  assert.equal(sharedPayloads.length, 2);
+  assert.deepEqual(sharedPayloads[0].files, [file]);
+  assert.ok(sharedPayloads[0].text.includes(url));
+
+  // 2. Navegador que rechaza title junto con files -> degrada a { files, text }
+  const navNoTitleWithFiles = {
+    canShare(data) {
+      return Array.isArray(data?.files) && !("title" in data) && typeof data?.text === "string";
+    },
+    async share() {},
+  };
+  assert.deepEqual(createCardWithLinkSharePayload(url, file, navNoTitleWithFiles), {
+    files: [file],
+    text: `${SHARE_TEXT}\n${url}`,
+  });
+
+  // 3. Navegador sin soporte de archivos -> invokeCardWithLinkShare devuelve unavailable y nativeShare cae a solo enlace
+  const linkOnlyCalls = [];
+  const navLinkOnly = {
+    canShare(data) {
+      return !data?.files;
+    },
+    async share(data) {
+      linkOnlyCalls.push(data);
+    },
+  };
+  assert.equal(canShareCardWithLinkProbe(url, navLinkOnly), false);
+  assert.equal(await invokeCardWithLinkShare(url, file, navLinkOnly), "unavailable");
+  assert.equal(await invokeNativeShare(url, navLinkOnly, file), "shared");
+  assert.deepEqual(linkOnlyCalls, [{ title: SHARE_TITLE, text: SHARE_TEXT, url }]);
+
+  // 4. Detección móvil vs escritorio
+  assert.equal(isMobileShareContext({ userAgentData: { mobile: true } }), true);
+  assert.equal(isMobileShareContext({ userAgentData: { mobile: false } }), false);
+  assert.equal(
+    isMobileShareContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)" }),
+    true,
+  );
+  assert.equal(
+    isMobileShareContext(
+      { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" },
+      () => ({ matches: false }),
+    ),
+    false,
+  );
+  assert.equal(
+    isMobileShareContext(
+      { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" },
+      (q) => ({ matches: q === "(pointer: coarse)" }),
+    ),
+    true,
+  );
+
+  // 5. Conexión en browser.ts y social.ts
+  const browserTs = readFileSync(resolve("src/ui/browser.ts"), "utf8");
+  assert.match(browserTs, /setupSocial\(el\("sendSocial"\),\s*link\.value,\s*socialCardFor\(w\)\)/);
+  assert.match(browserTs, /setupSocial\(el\("resend"\),\s*url,\s*socialCardFor\(received\)\)/);
+  assert.match(browserTs, /invokeNativeShare\(link\.value,\s*navigator,\s*file\)/);
+
+  const socialTs = readFileSync(resolve("src/ui/social.ts"), "utf8");
+  assert.match(socialTs, /invokeCardWithLinkShare/);
+  assert.match(socialTs, /supportsCardWithLink:\s*true/);
+  assert.match(socialTs, /copyImageToClipboard/);
 });
