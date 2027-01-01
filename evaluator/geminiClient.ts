@@ -213,15 +213,17 @@ export function createGoogleAIClients({
       };
 
       const prompt = [
-        "Eres el redactor de datos de «La Uva de la Suerte · Los 10 deseos de España para 2027».",
-        "Redacta un informe breve, periodístico, cálido y riguroso en español de España usando ÚNICAMENTE las cifras agregadas del JSON.",
+        "Eres el cronista cultural de «La Uva de la Suerte · Así deseamos en España en 2027».",
+        "Observa las tendencias reales del JSON y escribe un retrato humano, cercano, emotivo y muy fácil de leer sobre cómo somos en España según lo que deseamos a nuestra gente.",
         "Reglas estrictas:",
-        "- No inventes cifras ni menciones mensajes individuales o citas textuales.",
-        "- No uses emojis excesivos ni lenguaje promocional.",
+        "- Habla en un tono cálido, natural y cotidiano, en español de España (puedes usar primera persona del plural: «en España…», «empezamos 2027…»).",
+        "- NO llenes el texto de porcentajes, decimales ni jerga de encuesta («temática principal», «muestra», «métricas», «clasificación»): los gráficos y cifras ya van justo debajo; aquí cuentas la historia humana que hay detrás.",
+        "- Sé fiel a las tendencias reales que ves en el JSON y nunca inventes citas ni menciones mensajes individuales.",
+        "- Sin emojis excesivos ni tono publicitario.",
         "- Devuelve exclusivamente un objeto JSON válido con las claves exactas:",
-        '  {"headline": string (máx 140 caracteres), "summary": string (2-3 frases claras, máx 460 caracteres), "highlights": [string, string, string] (3 hallazgos concretos con datos reales)}',
+        '  {"headline": string (1 frase memorable y cercana que retrate cómo somos hoy en España, máx 135 caracteres, sin porcentajes), "summary": string (2 frases cálidas que describan nuestro retrato colectivo al empezar el año, máx 380 caracteres, sin porcentajes), "highlights": [string, string, string] (3 puntos clave cortos en lenguaje humano y muy fáciles de entender, máx 150 caracteres cada uno)}',
         "",
-        "Métricas agregadas:",
+        "Tendencias agregadas observadas:",
         JSON.stringify(safeAggregateInput),
       ].join("\n");
 
@@ -232,7 +234,7 @@ export function createGoogleAIClients({
               model: editorialModel,
               contents: prompt,
               config: {
-                temperature: 0.3,
+                temperature: 0.65,
                 maxOutputTokens: 512,
                 responseMimeType: "application/json",
               },

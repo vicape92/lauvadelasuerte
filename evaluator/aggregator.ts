@@ -116,7 +116,7 @@ function increment(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
 
-export const EVALUATOR_VERSION = 2;
+export const EVALUATOR_VERSION = 3;
 
 /**
  * Acumulador en memoria constante O(1): mantiene únicamente contadores numéricos
@@ -340,58 +340,64 @@ export function createMetricsAccumulator() {
 }
 
 /**
- * Fallback editorial determinista en español si Gemini Helium no está disponible.
- * Se construye exclusivamente a partir de los agregados numéricos.
+ * Fallback editorial en tono humano si Gemini Helium no está disponible.
+ * Se construye exclusivamente a partir de las tendencias agregadas.
  */
 export function buildDeterministicEditorialFallback(metrics: MetricsPayload): EditorialSummary {
   const leader = metrics.top10[0];
   const second = metrics.top10[1];
   const topEmotion = metrics.emotions[0];
   const topConcept = metrics.concepts[0];
+  const topRecipient = metrics.recipients[0];
 
-  const headline = leader
-    ? `${leader.label} encabeza los deseos de España para 2027`
-    : "Pulso colectivo de los deseos de España para 2027";
+  const headline =
+    leader && second
+      ? `Así empezamos 2027 en España: con la mirada puesta en ${leader.label.toLowerCase()} y ${second.label.toLowerCase()}`
+      : leader
+        ? `Así empezamos 2027 en España: poniendo por delante ${leader.label.toLowerCase()}`
+        : "Así empezamos 2027 en España: con ganas de cuidar lo que de verdad importa";
 
-  const parts: string[] = [];
-  if (leader && second) {
-    parts.push(
-      `Entre los ${metrics.validWishes.toLocaleString("es-ES")} deseos válidos analizados, ${leader.label.toLowerCase()} lidera como temática principal (${leader.primaryPct} %), seguida de ${second.label.toLowerCase()} (${second.primaryPct} %).`,
-    );
-  } else if (leader) {
-    parts.push(
-      `Entre los ${metrics.validWishes.toLocaleString("es-ES")} deseos válidos analizados, destaca ${leader.label.toLowerCase()} con un ${leader.primaryPct} % como deseo principal.`,
+  const summaryParts: string[] = [];
+  if (leader && topEmotion) {
+    summaryParts.push(
+      `Cuando nos toca pedir un deseo para los nuestros, en España volvemos siempre a lo esencial: ${leader.label.toLowerCase()} marca el compás de un año que arranca con un tono claro de ${topEmotion.label.toLowerCase()}.`,
     );
   } else {
-    parts.push(
-      `Se han analizado ${metrics.validWishes.toLocaleString("es-ES")} deseos anónimos con clasificación determinista.`,
+    summaryParts.push(
+      "Cuando nos toca pedir un deseo para los nuestros, en España volvemos a lo esencial y a las ganas de compartir lo bueno con quienes más queremos.",
     );
   }
 
-  if (topEmotion) {
-    parts.push(
-      `El tono predominante es de ${topEmotion.label.toLowerCase()} (${topEmotion.pct} %).`,
-    );
-  }
+  summaryParts.push(
+    metrics.intentRates.concretePct >= 50
+      ? "Más allá de las frases de siempre, este año pesan los planes reales y las ganas de dar pasos concretos."
+      : "Por encima de grandes listas de propósitos, mandan el cariño cotidiano, la cercanía y el deseo de estar bien juntos.",
+  );
 
   const highlights: string[] = [];
   if (topConcept) {
     highlights.push(
-      `Concepto más repetido: «${topConcept.label}», presente en el ${topConcept.pct} % de los deseos.`,
+      `«${topConcept.label}» es la idea que más se repite cuando pensamos en lo que queremos para 2027.`,
     );
   }
-  highlights.push(
-    `${metrics.intentRates.concretePct} % formula una meta concreta frente al ${metrics.intentRates.genericPct} % que elige una felicitación clásica.`,
-  );
-  if (metrics.intentRates.gratitudePct > 0 || metrics.intentRates.humorPct > 0) {
+  if (topRecipient) {
     highlights.push(
-      `El ${metrics.intentRates.gratitudePct} % expresa gratitud, el ${metrics.intentRates.resiliencePct} % habla de superación y el ${metrics.intentRates.humorPct} % incorpora humor o tono festivo.`,
+      `El foco está puesto en las personas cercanas (${topRecipient.label.toLowerCase()}), cuidando los vínculos por encima de lo material.`,
+    );
+  }
+  if (metrics.intentRates.gratitudePct >= metrics.intentRates.humorPct) {
+    highlights.push(
+      "La gratitud y las ganas de dejar atrás lo difícil se sienten con fuerza entre quienes comparten su uva.",
+    );
+  } else {
+    highlights.push(
+      "El buen humor, los brindis y las ganas de disfrutar sin complicaciones ponen la nota más luminosa al estreno del año.",
     );
   }
 
   return {
     headline,
-    summary: parts.join(" "),
+    summary: summaryParts.join(" "),
     highlights: highlights.slice(0, 3),
     source: "deterministic-fallback",
   };
