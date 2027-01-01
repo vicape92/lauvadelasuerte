@@ -25,6 +25,7 @@ import {
   isCreatorFormDirty,
 } from "./creatorForm";
 import { mountStoryCard, type CardPreviewBridge } from "./storyCard";
+import { hydrateLandingMetrics } from "./landingMetrics";
 export type { CardPreviewBridge };
 interface Preview {
   set(material: number, message: string): void;
@@ -549,6 +550,15 @@ export function mount(
   );
   let lastHandledUrl = "";
 
+  let landingMetricsLoaded = false;
+  function ensureLandingMetrics() {
+    if (landingMetricsLoaded) return;
+    const root = document.querySelector<HTMLElement>("[data-landing-metrics-root]");
+    if (!root) return;
+    landingMetricsLoaded = true;
+    void hydrateLandingMetrics(root);
+  }
+
   function setViewVisibility(view: "landing" | "creator" | "receiving") {
     const isLanding = view === "landing";
     const isCreator = view === "creator";
@@ -562,6 +572,7 @@ export function mount(
     el("result").hidden = true;
     el("fallback").hidden = !threeSettled || !!model;
     for (const id of ["intro", "open", "hold"]) el(id).hidden = !isReceiving;
+    if (isLanding) ensureLandingMetrics();
   }
 
   async function route(

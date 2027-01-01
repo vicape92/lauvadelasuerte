@@ -4,7 +4,13 @@ export type AppRoute =
   | { kind: "idea"; raw: string }
   | { kind: "wish"; hash: string };
 
-const LANDING_ANCHORS = new Set(["como-funciona", "origen", "experimento", "autor"]);
+const LANDING_ANCHORS = new Set([
+  "como-funciona",
+  "pulso-colectivo",
+  "origen",
+  "experimento",
+  "autor",
+]);
 
 export const CREATOR_HASH = "#crear";
 

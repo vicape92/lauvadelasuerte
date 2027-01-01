@@ -4,7 +4,7 @@ import { onRequest } from "./deseos.js";
 import { createCounterHandler } from "./counter.js";
 import { counterStorage, storage } from "./storage.js";
 import { metricsStorage } from "./metricsStorage.js";
-import { createMetricsService, injectAnalyticsSsr } from "./metricsApi.js";
+import { createMetricsService, injectAnalyticsSsr, injectLandingMetricsSsr } from "./metricsApi.js";
 import { buildSecurityHeaders, createSecurityContext } from "./security.js";
 
 const parsedOrigin = new URL(process.env.SITE_ORIGIN || "https://lauvadelasuerte.es");
@@ -169,6 +169,13 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
       ...baseHeaders,
       "Retry-After": String(staticLimit.retryAfter),
     }).end();
+  }
+  if (site && pathname === "/" && ["GET", "HEAD"].includes(req.method)) {
+    const bundle = await metricsService.loadBundle();
+    const cacheKey = `${bundle.latest?.snapshotDate ?? "none"}:${bundle.latest?.generatedAt ?? "none"}:${bundle.latest?.validWishes ?? 0}`;
+    return site.serveDynamicHtml(req, res, "/index.html", cacheKey, (html) =>
+      injectLandingMetricsSsr(html, bundle),
+    );
   }
   if (site && pathname === "/deseos-espana-2027/" && ["GET", "HEAD"].includes(req.method)) {
     const bundle = await metricsService.loadBundle();

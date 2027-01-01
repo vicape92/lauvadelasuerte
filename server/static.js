@@ -282,19 +282,22 @@ export async function loadSite(dir, ranking, revolut, origin, counterBase = 0) {
     return sendEntry(req, res, 200, file);
   };
 
-  let dynamicCache = { key: "", entry: null };
+  const dynamicCaches = new Map();
   handler.serveDynamicHtml = (req, res, lookupPath, cacheKey, transformHtml) => {
     const baseEntry = files.get(lookupPath);
     if (!baseEntry) return handler(req, res);
-    if (dynamicCache.key !== `${lookupPath}:${cacheKey}` || !dynamicCache.entry) {
+    const fullKey = `${lookupPath}:${cacheKey}`;
+    let cached = dynamicCaches.get(lookupPath);
+    if (!cached || cached.key !== fullKey || !cached.entry) {
       const rendered = transformHtml(baseEntry.data.toString("utf8"));
       const data = Buffer.from(rendered, "utf8");
-      dynamicCache = {
-        key: `${lookupPath}:${cacheKey}`,
+      cached = {
+        key: fullKey,
         entry: buildEntry(data, { url: lookupPath, ext: ".html", type: types[".html"], isHttps }),
       };
+      dynamicCaches.set(lookupPath, cached);
     }
-    return sendEntry(req, res, 200, dynamicCache.entry);
+    return sendEntry(req, res, 200, cached.entry);
   };
 
   return handler;

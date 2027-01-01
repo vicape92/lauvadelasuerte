@@ -1,6 +1,8 @@
 import { buildSecurityHeaders, checkFetchMetadata } from "./security.js";
 
 export const SSR_PLACEHOLDER = "<!--DESEOS_METRICS_SSR-->";
+export const LANDING_SSR_START = "<!--LANDING_METRICS_SSR_START-->";
+export const LANDING_SSR_END = "<!--LANDING_METRICS_SSR_END-->";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -351,6 +353,131 @@ export function injectAnalyticsSsr(html, bundle) {
     );
   }
   return rendered;
+}
+
+const LANDING_RANK_CLASSES = ["pulse-rank-1", "pulse-rank-2", "pulse-rank-3"];
+
+/**
+ * Renderiza el adelanto editorial SSR para la landing page (`/`):
+ * muestra únicamente la frase del evaluador, los 3 deseos principales,
+ * el contexto del estudio automático y un enlace al análisis completo.
+ */
+export function renderLandingMetricsHtml(bundle) {
+  const latest = bundle?.latest ?? null;
+
+  if (!latest || latest.status !== "published") {
+    const hasProgress = Boolean(latest);
+    const validWishes = latest?.validWishes ?? 0;
+    const minNeeded = latest?.minWishesPublic ?? 20;
+    const pctDone = clampPct((validWishes / Math.max(1, minNeeded)) * 100);
+
+    return [
+      `<div class="pulse-top">`,
+      `  <span class="pulse-live-badge pulse-live-badge-soft"><span class="pulse-live-dot" aria-hidden="true"></span>Estudio colectivo automático · Cada 3 h</span>`,
+      `  <span class="pulse-sample-chip">100 % anónimo y voluntario</span>`,
+      `</div>`,
+      `<div class="section-head pulse-head">`,
+      `  <h2 id="pulse-title">Lo que España está deseando para 2027</h2>`,
+      `  <p class="section-lead">Cada 3 horas analizamos de forma automática y sin nombres los deseos voluntarios compartidos con la uva para retratar cómo empezamos el año.</p>`,
+      `</div>`,
+      `<div class="pulse-collecting-card">`,
+      `  <p class="pulse-collecting-copy">Para proteger el anonimato, la lectura del evaluador y los 3 deseos principales se muestran automáticamente al superar los <strong>${formatInt(minNeeded)} deseos compartidos</strong>.</p>`,
+      hasProgress
+        ? [
+            `  <div class="pulse-collecting-progress">`,
+            `    <div class="pulse-progress-head"><span>Camino a la primera publicación</span><strong>${formatInt(validWishes)} / ${formatInt(minNeeded)} deseos</strong></div>`,
+            `    <progress class="pulse-bar" max="100" value="${pctDone}" aria-label="Progreso hacia la primera publicación"></progress>`,
+            `  </div>`,
+          ].join("\n")
+        : "",
+      `</div>`,
+      `<div class="pulse-footer">`,
+      `  <p class="pulse-teaser-copy"><strong>Consulta el estudio completo.</strong> Descubre cómo funciona el análisis automático, el Top 10 y la radiografía emocional de España para 2027.</p>`,
+      `  <a class="pulse-cta" href="/deseos-espana-2027/">Ver análisis completo <span aria-hidden="true">→</span></a>`,
+      `</div>`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  const updatedLabel = formatTimestampMadrid(latest.generatedAt);
+  const top3 = Array.isArray(latest.top10) ? latest.top10.slice(0, 3) : [];
+  const headline =
+    latest.editorial?.headline?.trim() ||
+    (top3[0]
+      ? `Así empezamos 2027 en España: poniendo por delante ${top3[0].label.toLowerCase()}.`
+      : "Así empezamos 2027 en España: con ganas de cuidar lo que de verdad importa.");
+
+  const podiumHtml = top3
+    .map((cat, idx) => {
+      const p1 = clampPct(cat.primaryPct);
+      const p2 = clampPct(cat.totalPresencePct);
+      return [
+        `<li class="pulse-podium-slot">`,
+        `  <article class="pulse-wish-card ${LANDING_RANK_CLASSES[idx] ?? ""}">`,
+        `    <div class="pulse-wish-head">`,
+        `      <span class="pulse-rank">0${idx + 1}</span>`,
+        `      <span class="pulse-pct">${formatPct(p1)} %</span>`,
+        `    </div>`,
+        `    <h3 class="pulse-wish-title">${escapeHtml(cat.label)}</h3>`,
+        `    <progress class="pulse-bar" max="100" value="${p1}" aria-label="${escapeHtml(cat.label)}: ${formatPct(p1)} por ciento como deseo principal"></progress>`,
+        `    <p class="pulse-wish-sub">Presente en el <strong>${formatPct(p2)} %</strong> de los deseos</p>`,
+        `  </article>`,
+        `</li>`,
+      ].join("\n");
+    })
+    .join("\n");
+
+  const updatedMeta = updatedLabel
+    ? `    <time datetime="${escapeHtml(latest.generatedAt)}">Actualizado ${escapeHtml(updatedLabel)}</time>`
+    : "";
+
+  return [
+    `<div class="pulse-top">`,
+    `  <span class="pulse-live-badge"><span class="pulse-live-dot" aria-hidden="true"></span>En directo · Estudio colectivo automático</span>`,
+    `  <span class="pulse-sample-chip"><strong>${formatInt(latest.validWishes)}</strong> deseos analizados · Cada 3 h</span>`,
+    `</div>`,
+    `<div class="section-head pulse-head">`,
+    `  <h2 id="pulse-title">Lo que España está deseando para 2027</h2>`,
+    `  <p class="section-lead">Cada 3 horas analizamos de forma automática y 100 % anónima los deseos voluntarios compartidos con la uva.</p>`,
+    `</div>`,
+    `<figure class="pulse-quote-card">`,
+    `  <figcaption class="pulse-quote-meta">`,
+    `    <span>✦ Lectura del evaluador</span>`,
+    updatedMeta,
+    `  </figcaption>`,
+    `  <blockquote class="pulse-quote-text">${escapeHtml(headline)}</blockquote>`,
+    `</figure>`,
+    top3.length > 0
+      ? [
+          `<div class="pulse-podium-block">`,
+          `  <div class="pulse-subhead">`,
+          `    <p class="pulse-subhead-label">Los 3 deseos principales ahora mismo</p>`,
+          `    <span class="pulse-subhead-chip">Adelanto · Top 3 de 10</span>`,
+          `  </div>`,
+          `  <ol class="pulse-podium" role="list">${podiumHtml}</ol>`,
+          `</div>`,
+        ].join("\n")
+      : "",
+    `<div class="pulse-footer">`,
+    `  <p class="pulse-teaser-copy"><strong>Esto es solo un adelanto.</strong> En la página del análisis tienes el Top 10 completo, las palabras más repetidas, la radiografía emocional y su evolución diaria.</p>`,
+    `  <a class="pulse-cta" href="/deseos-espana-2027/">Ver análisis completo <span aria-hidden="true">→</span></a>`,
+    `</div>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function injectLandingMetricsSsr(html, bundle) {
+  if (typeof html !== "string") return html;
+  const startIdx = html.indexOf(LANDING_SSR_START);
+  const endIdx = html.indexOf(LANDING_SSR_END);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) return html;
+  return (
+    html.slice(0, startIdx) +
+    renderLandingMetricsHtml(bundle) +
+    html.slice(endIdx + LANDING_SSR_END.length)
+  );
 }
 
 /**

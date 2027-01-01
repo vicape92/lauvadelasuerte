@@ -29,6 +29,9 @@ import { metricsStorage } from "../server/metricsStorage.js";
 import {
   createMetricsService,
   injectAnalyticsSsr,
+  injectLandingMetricsSsr,
+  LANDING_SSR_END,
+  LANDING_SSR_START,
   SSR_PLACEHOLDER,
 } from "../server/metricsApi.js";
 import { createSecurityContext } from "../server/security.js";
@@ -550,3 +553,119 @@ test("evaluator/index.ts está disponible en el contexto y la página pública n
   assert.doesNotMatch(pageHtml, /confianza media/i);
   await import("../evaluator/index.ts");
 });
+
+test("injectLandingMetricsSsr muestra solo frase del evaluador, Top 3 y enlace al análisis, y static.js cachea ambas rutas", async (t) => {
+  const bundle = {
+    latest: {
+      snapshotDate: "2027-01-02",
+      generatedAt: "2027-01-02T11:00:00.000Z",
+      status: "published",
+      minWishesPublic: 20,
+      validWishes: 120,
+      sampled: false,
+      top10: [
+        { id: "salud", label: "Salud y bienestar", primaryPct: 38.5, totalPresencePct: 54 },
+        { id: "familia", label: "Familia y hogar", primaryPct: 24, totalPresencePct: 41 },
+        { id: "amor", label: "Amor y pareja", primaryPct: 16, totalPresencePct: 29 },
+        { id: "viajes", label: "Viajes y aventuras", primaryPct: 11, totalPresencePct: 18 },
+        { id: "trabajo", label: "Trabajo y proyectos", primaryPct: 7, totalPresencePct: 12 },
+      ],
+      concepts: [{ id: "buena_salud", label: "Buena salud oculta", category: "salud", pct: 44, tier: 1 }],
+      emotions: [{ id: "esperanza", label: "Emoción detallada oculta", pct: 60 }],
+      recipients: [],
+      natures: [],
+      intentRates: { concretePct: 45, genericPct: 55, gratitudePct: 30, resiliencePct: 20, humorPct: 10 },
+      editorial: {
+        headline: 'Frase del evaluador <script>alert(1)</script> segura',
+        summary: "Resumen largo exclusivo de la página de análisis.",
+        highlights: ["Hallazgo exclusivo de la página de análisis"],
+        source: "gemini-helium",
+      },
+    },
+    history: [],
+  };
+
+  const landingTemplate = `<!doctype html><html lang="es"><body><section id="pulso-colectivo">${LANDING_SSR_START}<p>Fallback</p>${LANDING_SSR_END}</section></body></html>`;
+  const rendered = injectLandingMetricsSsr(landingTemplate, bundle);
+
+  assert.ok(rendered.includes("Frase del evaluador &lt;script&gt;alert(1)&lt;/script&gt; segura"));
+  assert.ok(!rendered.includes("<script>alert(1)</script>"));
+  assert.ok(rendered.includes("Salud y bienestar"));
+  assert.ok(rendered.includes("Familia y hogar"));
+  assert.ok(rendered.includes("Amor y pareja"));
+  // No debe mostrar el resto (#4-#5, resumen largo, highlights, conceptos ni emociones)
+  assert.ok(!rendered.includes("Viajes y aventuras"));
+  assert.ok(!rendered.includes("Trabajo y proyectos"));
+  assert.ok(!rendered.includes("Resumen largo exclusivo"));
+  assert.ok(!rendered.includes("Hallazgo exclusivo"));
+  assert.ok(!rendered.includes("Buena salud oculta"));
+  assert.ok(!rendered.includes("Emoción detallada oculta"));
+  assert.ok(rendered.includes('href="/deseos-espana-2027/"'));
+  assert.doesNotMatch(rendered, /\sstyle\s*=/i);
+  assert.doesNotMatch(rendered, /\bon[a-z]+\s*=/i);
+
+  // Estado collecting muestra progreso y enlace a la página del análisis
+  const collectingRendered = injectLandingMetricsSsr(landingTemplate, {
+    latest: { status: "collecting", validWishes: 9, minWishesPublic: 20 },
+    history: [],
+  });
+  assert.ok(collectingRendered.includes("9 / 20 deseos"));
+  assert.ok(collectingRendered.includes('href="/deseos-espana-2027/"'));
+
+  // static.js mantiene cachés dinámicas independientes para /index.html y /deseos-espana-2027/index.html
+  const dir = await mkdtemp(join(tmpdir(), "uva-ssr-multi-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "deseos-espana-2027"), { recursive: true });
+  await writeFile(join(dir, "index.html"), landingTemplate);
+  await writeFile(
+    join(dir, "deseos-espana-2027/index.html"),
+    `<!doctype html><html lang="es"><body>${SSR_PLACEHOLDER}</body></html>`,
+  );
+
+  const site = await loadSite(dir, "true", "", "https://lauvadelasuerte.es", 0);
+  let landingTransforms = 0;
+  let analyticsTransforms = 0;
+
+  const serve = (url, lookupPath, cacheKey, fn) => {
+    let body = "";
+    site.serveDynamicHtml(
+      { method: "GET", url, headers: {} },
+      {
+        writeHead() {
+          return this;
+        },
+        end(chunk) {
+          body = chunk ? Buffer.from(chunk).toString("utf8") : "";
+        },
+      },
+      lookupPath,
+      cacheKey,
+      fn,
+    );
+    return body;
+  };
+
+  const b1 = serve("/", "/index.html", "k1", (html) => {
+    landingTransforms++;
+    return injectLandingMetricsSsr(html, bundle);
+  });
+  const b2 = serve("/deseos-espana-2027/", "/deseos-espana-2027/index.html", "k1", (html) => {
+    analyticsTransforms++;
+    return injectAnalyticsSsr(html, bundle);
+  });
+  // Segunda ronda alternada: ambas deben servirse desde caché sin re-renderizar
+  serve("/", "/index.html", "k1", (html) => {
+    landingTransforms++;
+    return injectLandingMetricsSsr(html, bundle);
+  });
+  serve("/deseos-espana-2027/", "/deseos-espana-2027/index.html", "k1", (html) => {
+    analyticsTransforms++;
+    return injectAnalyticsSsr(html, bundle);
+  });
+
+  assert.equal(landingTransforms, 1);
+  assert.equal(analyticsTransforms, 1);
+  assert.ok(b1.includes("Amor y pareja") && !b1.includes("Viajes y aventuras"));
+  assert.ok(b2.includes("Viajes y aventuras"));
+});
+
