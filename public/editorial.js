@@ -186,12 +186,12 @@
       if (latest.editorial) {
         const editorialChildren = [
           el("div", { class: "editorial-hero-top" }, [
+            el("span", { class: "editorial-sample-chip" }, [
+              `✦ Crónica editorial · Cada 3 h${editorialUpdatedLabel ? ` (${editorialUpdatedLabel})` : ""}`,
+            ]),
             el("span", { class: "live-badge" }, [
               el("span", { class: "live-dot", "aria-hidden": "true" }),
-              ` En directo · Lectura ${editorialUpdatedLabel || updatedLabel}`,
-            ]),
-            el("span", { class: "editorial-sample-chip" }, [
-              `${fmtInt(latest.validWishes)} deseos analizados`,
+              ` En tiempo real · ${fmtInt(latest.validWishes)} deseos analizados`,
             ]),
           ]),
           el("h2", { id: "resumen-diario" }, [latest.editorial.headline || ""]),
@@ -206,6 +206,13 @@
             ),
           );
         }
+        editorialChildren.push(
+          el("div", { class: "editorial-hero-actions" }, [
+            el("a", { class: "hero-share-jump", href: "#compartir-estadisticas" }, [
+              "Crear tarjeta para redes ↓",
+            ]),
+          ]),
+        );
         nodes.push(
           el("article", { class: "metrics-editorial-hero", "aria-labelledby": "resumen-diario" }, editorialChildren),
         );
@@ -217,7 +224,7 @@
         const rest = top10.slice(3);
         const topChildren = [
           el("div", { class: "section-head" }, [
-            el("span", { class: "eyebrow" }, ["✦ Ranking de España 2027"]),
+            el("span", { class: "eyebrow" }, ["✦ Ranking en tiempo real · España 2027"]),
             el("h2", { id: "top10-titulo" }, ["Lo que más nos deseamos este año"]),
             el("p", { class: "metrics-sub" }, [
               "Cada mensaje refleja un deseo principal y a menudo combina varias ilusiones a la vez.",
@@ -297,7 +304,7 @@
         nodes.push(
           el("section", { class: "panel panel-cloud", "aria-labelledby": "conceptos-titulo" }, [
             el("div", { class: "section-head" }, [
-              el("span", { class: "eyebrow" }, ["✦ Mapa de ideas"]),
+              el("span", { class: "eyebrow" }, ["✦ Mapa de ideas · En tiempo real"]),
               el("h2", { id: "conceptos-titulo" }, ["Las palabras que definen 2027"]),
               el("p", { class: "metrics-sub" }, [
                 "Los temas y deseos concretos que más se repiten en los mensajes enviados por toda España.",
@@ -328,7 +335,7 @@
       nodes.push(
         el("section", { class: "panel", "aria-labelledby": "radiografia-titulo" }, [
           el("div", { class: "section-head" }, [
-            el("span", { class: "eyebrow" }, ["✦ Radiografía emocional"]),
+            el("span", { class: "eyebrow" }, ["✦ Radiografía emocional · En tiempo real"]),
             el("h2", { id: "radiografia-titulo" }, ["Cómo nos expresamos al empezar el año"]),
           ]),
           el("div", { class: "spotlight-grid", "aria-label": "Claves del año" }, [
@@ -357,6 +364,28 @@
           ]),
           el("div", { class: "radiografia-grid" }, cards),
         ]),
+      );
+
+      nodes.push(
+        el(
+          "section",
+          {
+            id: "compartir-estadisticas",
+            class: "panel panel-share-studio",
+            "data-stats-card-studio": "",
+            "aria-labelledby": "compartir-stats-titulo",
+          },
+          [
+            el("div", { class: "section-head" }, [
+              el("span", { class: "eyebrow" }, ["✦ Tarjeta para redes sociales · PNG en alta resolución"]),
+              el("h2", { id: "compartir-stats-titulo" }, ["Comparte las estadísticas de España 2027"]),
+              el("p", { class: "metrics-sub" }, [
+                "Genera al instante una imagen lista para Instagram Stories, WhatsApp o X con los datos reales del estudio, sin nombres ni citas individuales.",
+              ]),
+            ]),
+            el("p", { class: "stats-card-loader" }, ["Preparando el generador interactivo de tarjetas…"]),
+          ],
+        ),
       );
 
       const publishedHistory = history.filter((h) => h.status === "published");
@@ -414,13 +443,15 @@
         el("p", { class: "live-footnote" }, [
           "Estudio vivo y 100 % anónimo con ",
           el("strong", {}, [`${fmtInt(latest.validWishes)} deseos`]),
-          " · Métricas en directo (",
+          " · Métricas en tiempo real (último dato: ",
           el("time", { datetime: latest.generatedAt || "" }, [`${updatedLabel} hora de Madrid`]),
-          ") · La lectura editorial se renueva cada 3 horas hasta el 5 de enero.",
+          ") · Crónica editorial renovada cada 3 horas hasta el 5 de enero.",
         ]),
       );
 
       metricsRoot.replaceChildren(...nodes);
+      window.__UVA_METRICS_BUNDLE__ = bundle;
+      window.dispatchEvent(new CustomEvent("uva:metrics-updated", { detail: bundle }));
     };
 
     void (async () => {

@@ -1020,4 +1020,124 @@ test("Guardián ZdrNoopTracer bloquea la auto-adjunción de LangChainTracer sobr
   assert.ok(seenRuns.some((r) => r.runName === "gemini_helium_editorial" && r.hasValidWishes));
 });
 
+test("Tarjeta descargable de estadísticas (statsCard.js) genera Story 9:16 y Post 4:5 en ambas vistas y se inyecta en SSR sin inline", async () => {
+  const {
+    selectStatsCardData,
+    buildStatsCardFilename,
+    renderStatsCardToCanvas,
+  } = await import("../public/statsCard.js");
+
+  assert.equal(selectStatsCardData({ latest: { status: "collecting", validWishes: 5 } }), null);
+
+  const bundle = {
+    latest: {
+      snapshotDate: "2027-01-01",
+      generatedAt: "2027-01-01T14:30:00.000Z",
+      status: "published",
+      validWishes: 48,
+      top10: [
+        { id: "salud", label: "Salud y bienestar", primaryPct: 33.3, totalPresencePct: 50 },
+        { id: "felicidad", label: "Felicidad, calma y paz mental", primaryPct: 25, totalPresencePct: 39.6 },
+        { id: "amor", label: "Amor y pareja", primaryPct: 16.7, totalPresencePct: 29.2 },
+        { id: "familia", label: "Familia y seres queridos", primaryPct: 12.5, totalPresencePct: 25 },
+        { id: "viajes", label: "Viajes, aventuras y experiencias", primaryPct: 8.3, totalPresencePct: 14.6 },
+        { id: "trabajo", label: "Trabajo, proyectos y éxito", primaryPct: 4.2, totalPresencePct: 8.3 },
+      ],
+      concepts: [
+        { id: "buena_salud", label: "Buena salud", pct: 29.2, tier: 1 },
+        { id: "paz_mental", label: "Paz mental", pct: 20.8, tier: 2 },
+      ],
+      emotions: [
+        { id: "esperanza", label: "Esperanza y optimismo", pct: 45.8 },
+        { id: "carino", label: "Cariño y ternura", pct: 25 },
+      ],
+      intentRates: { concretePct: 37.5, genericPct: 62.5, gratitudePct: 29.2, resiliencePct: 18.8, humorPct: 14.6 },
+      editorial: {
+        headline: "España arranca 2027 cuidando la salud y la paz mental",
+        summary: "Resumen editorial",
+        highlights: ["Uno", "Dos", "Tres"],
+        source: "gemini-helium",
+        generatedAt: "2027-01-01T14:00:00.000Z",
+      },
+    },
+    history: [],
+  };
+
+  const data = selectStatsCardData(bundle, { format: "story", view: "resumen", theme: "noche" });
+  assert.ok(data);
+  assert.equal(data.top5.length, 5);
+  assert.equal(data.filename, "deseos-espana-2027-resumen-story-2027-01-01.png");
+  assert.equal(
+    buildStatsCardFilename({ format: "post", view: "radiografia", snapshotDate: "2027-01-02" }),
+    "deseos-espana-2027-radiografia-post-2027-01-02.png",
+  );
+
+  // Canvas 2D mock para validar trazado en Story 9:16 y Post 4:5 en ambas vistas y temas
+  const makeMockCanvas = () => {
+    const drawnTexts = [];
+    const fakeGrad = { addColorStop() {} };
+    const ctx = {
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      font: "",
+      textAlign: "left",
+      textBaseline: "alphabetic",
+      shadowColor: "",
+      shadowBlur: 0,
+      shadowOffsetY: 0,
+      globalAlpha: 1,
+      save() {},
+      restore() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      arcTo() {},
+      arc() {},
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      createLinearGradient: () => fakeGrad,
+      createRadialGradient: () => fakeGrad,
+      measureText: (txt) => ({ width: String(txt).length * 12 }),
+      fillText(txt) {
+        drawnTexts.push(String(txt));
+      },
+    };
+    return {
+      width: 0,
+      height: 0,
+      drawnTexts,
+      getContext: (kind) => (kind === "2d" ? ctx : null),
+    };
+  };
+
+  for (const format of ["story", "post"]) {
+    for (const view of ["resumen", "radiografia"]) {
+      for (const theme of ["noche", "champan", "medianoche"]) {
+        const canvas = makeMockCanvas();
+        const out = renderStatsCardToCanvas(canvas, bundle, { format, view, theme });
+        assert.ok(out);
+        assert.equal(canvas.width, 1080);
+        assert.equal(canvas.height, format === "story" ? 1920 : 1350);
+        assert.ok(canvas.drawnTexts.some((t) => t.includes("lauvadelasuerte.es/deseos-espana-2027")));
+        if (view === "resumen") {
+          assert.ok(canvas.drawnTexts.some((t) => t.includes("Salud y bienestar")));
+        } else {
+          assert.ok(canvas.drawnTexts.some((t) => t.includes("Esperanza y optimismo")));
+        }
+      }
+    }
+  }
+
+  // SSR incluye el estudio de tarjetas y el salto rápido sin estilos ni scripts inline
+  const ssr = injectAnalyticsSsr(`<html><body>${SSR_PLACEHOLDER}</body></html>`, bundle);
+  assert.ok(ssr.includes('id="compartir-estadisticas"'));
+  assert.ok(ssr.includes("data-stats-card-studio"));
+  assert.ok(ssr.includes('href="#compartir-estadisticas"'));
+  assert.doesNotMatch(ssr, /\sstyle\s*=/i);
+  assert.doesNotMatch(ssr, /\bon[a-z]+\s*=/i);
+});
+
+
 

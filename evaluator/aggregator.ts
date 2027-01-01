@@ -463,8 +463,9 @@ export function buildDeterministicEditorialFallback(
     );
   }
   if (topRecipient) {
+    const cleanRecipient = topRecipient.label.replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();
     highlights.push(
-      `El foco está puesto en las personas cercanas (${topRecipient.label.toLowerCase()}), cuidando los vínculos por encima de lo material.`,
+      `El foco está puesto en las personas cercanas (${cleanRecipient}), cuidando los vínculos por encima de lo material.`,
     );
   }
   if (metrics.intentRates.gratitudePct >= metrics.intentRates.humorPct) {

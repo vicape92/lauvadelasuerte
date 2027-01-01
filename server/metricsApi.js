@@ -153,8 +153,8 @@ export function renderAnalyticsSectionHtml(bundle) {
     ? [
         `<article class="metrics-editorial-hero" aria-labelledby="resumen-diario">`,
         `  <div class="editorial-hero-top">`,
-        `    <span class="live-badge"><span class="live-dot" aria-hidden="true"></span> En directo · Lectura ${escapeHtml(editorialUpdatedLabel || updatedLabel)}</span>`,
-        `    <span class="editorial-sample-chip">${formatInt(latest.validWishes)} deseos analizados</span>`,
+        `    <span class="editorial-sample-chip">✦ Crónica editorial · Cada 3 h${editorialUpdatedLabel ? ` (${escapeHtml(editorialUpdatedLabel)})` : ""}</span>`,
+        `    <span class="live-badge"><span class="live-dot" aria-hidden="true"></span> En tiempo real · ${formatInt(latest.validWishes)} deseos analizados</span>`,
         `  </div>`,
         `  <h2 id="resumen-diario">${escapeHtml(editorial.headline)}</h2>`,
         `  <p class="editorial-hero-lead">${escapeHtml(editorial.summary)}</p>`,
@@ -163,6 +163,9 @@ export function renderAnalyticsSectionHtml(bundle) {
               .map((h) => `<li>${escapeHtml(h)}</li>`)
               .join("")}</ul>`
           : "",
+        `  <div class="editorial-hero-actions">`,
+        `    <a class="hero-share-jump" href="#compartir-estadisticas">Crear tarjeta para redes ↓</a>`,
+        `  </div>`,
         `</article>`,
       ].join("\n")
     : "";
@@ -215,7 +218,7 @@ export function renderAnalyticsSectionHtml(bundle) {
       ? [
           `<section class="panel panel-showcase" aria-labelledby="top10-titulo">`,
           `  <div class="section-head">`,
-          `    <span class="eyebrow">✦ Ranking de España 2027</span>`,
+          `    <span class="eyebrow">✦ Ranking en tiempo real · España 2027</span>`,
           `    <h2 id="top10-titulo">Lo que más nos deseamos este año</h2>`,
           `    <p class="metrics-sub">Cada mensaje refleja un deseo principal y a menudo combina varias ilusiones a la vez.</p>`,
           `  </div>`,
@@ -237,7 +240,7 @@ export function renderAnalyticsSectionHtml(bundle) {
       ? [
           `<section class="panel panel-cloud" aria-labelledby="conceptos-titulo">`,
           `  <div class="section-head">`,
-          `    <span class="eyebrow">✦ Mapa de ideas</span>`,
+          `    <span class="eyebrow">✦ Mapa de ideas · En tiempo real</span>`,
           `    <h2 id="conceptos-titulo">Las palabras que definen 2027</h2>`,
           `    <p class="metrics-sub">Los temas y deseos concretos que más se repiten en los mensajes enviados por toda España.</p>`,
           `  </div>`,
@@ -266,7 +269,7 @@ export function renderAnalyticsSectionHtml(bundle) {
   const radiografiaBlock = [
     `<section class="panel" aria-labelledby="radiografia-titulo">`,
     `  <div class="section-head">`,
-    `    <span class="eyebrow">✦ Radiografía emocional</span>`,
+    `    <span class="eyebrow">✦ Radiografía emocional · En tiempo real</span>`,
     `    <h2 id="radiografia-titulo">Cómo nos expresamos al empezar el año</h2>`,
     `  </div>`,
     `  <div class="spotlight-grid" aria-label="Claves del año">`,
@@ -325,9 +328,20 @@ export function renderAnalyticsSectionHtml(bundle) {
         ].join("\n")
       : "";
 
+  const shareStudioBlock = [
+    `<section id="compartir-estadisticas" class="panel panel-share-studio" data-stats-card-studio aria-labelledby="compartir-stats-titulo">`,
+    `  <div class="section-head">`,
+    `    <span class="eyebrow">✦ Tarjeta para redes sociales · PNG en alta resolución</span>`,
+    `    <h2 id="compartir-stats-titulo">Comparte las estadísticas de España 2027</h2>`,
+    `    <p class="metrics-sub">Genera al instante una imagen lista para Instagram Stories, WhatsApp o X con los datos reales del estudio, sin nombres ni citas individuales.</p>`,
+    `  </div>`,
+    `  <p class="stats-card-loader">Preparando el generador interactivo de tarjetas…</p>`,
+    `</section>`,
+  ].join("\n");
+
   const liveFooterNote = [
     `<p class="live-footnote">`,
-    `  Estudio vivo y 100 % anónimo con <strong>${formatInt(latest.validWishes)} deseos</strong> · Métricas en directo (<time datetime="${escapeHtml(latest.generatedAt)}">${escapeHtml(updatedLabel)} hora de Madrid</time>) · La lectura editorial se renueva cada 3 horas hasta el 5 de enero.`,
+    `  Estudio vivo y 100 % anónimo con <strong>${formatInt(latest.validWishes)} deseos</strong> · Métricas en tiempo real (último dato: <time datetime="${escapeHtml(latest.generatedAt)}">${escapeHtml(updatedLabel)} hora de Madrid</time>) · Crónica editorial renovada cada 3 horas hasta el 5 de enero.`,
     `</p>`,
   ].join("\n");
 
@@ -336,6 +350,7 @@ export function renderAnalyticsSectionHtml(bundle) {
     top10Block,
     conceptsBlock,
     radiografiaBlock,
+    shareStudioBlock,
     evolutionBlock,
     liveFooterNote,
   ]
