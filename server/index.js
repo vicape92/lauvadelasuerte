@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { onRequest } from "./deseos.js";
 import { createCounterHandler } from "./counter.js";
 import { counterStorage, storage } from "./storage.js";
+import { metricsStorage } from "./metricsStorage.js";
+import { createMetricsService, injectAnalyticsSsr } from "./metricsApi.js";
 import { buildSecurityHeaders, createSecurityContext } from "./security.js";
 
 const parsedOrigin = new URL(process.env.SITE_ORIGIN || "https://lauvadelasuerte.es");
@@ -23,6 +25,8 @@ const loopbackHosts = new Set([
 
 const DESEOS = storage();
 const COUNTER = counterStorage();
+const METRICS_DB = metricsStorage();
+const metricsService = createMetricsService({ metricsDb: METRICS_DB });
 const SECURITY = createSecurityContext(process.env);
 const rawFlushMs = Number(process.env.COUNTER_FLUSH_MS ?? 2000);
 const counterFlushMs =
@@ -96,7 +100,12 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
   });
 
   const pathname = rawUrl.split("?")[0];
-  if (pathname === "/api/deseos" || pathname === "/api/challenge" || pathname === "/api/uvas") {
+  if (
+    pathname === "/api/deseos" ||
+    pathname === "/api/challenge" ||
+    pathname === "/api/uvas" ||
+    pathname === "/api/deseos-metricas"
+  ) {
     if (rawUrl !== pathname) {
       return res.writeHead(400, { ...apiErrorHeaders, Connection: "close" }).end();
     }
@@ -108,6 +117,9 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
     }
     if (pathname === "/api/uvas" && !["GET", "POST"].includes(req.method)) {
       return res.writeHead(405, { ...apiErrorHeaders, Allow: "GET, POST" }).end();
+    }
+    if (pathname === "/api/deseos-metricas" && req.method !== "GET") {
+      return res.writeHead(405, { ...apiErrorHeaders, Allow: "GET" }).end();
     }
     if (req.method === "POST") {
       const maxBytes = pathname === "/api/uvas" ? 0 : 1600;
@@ -133,7 +145,9 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
       const result =
         pathname === "/api/uvas"
           ? await onCounterRequest({ request, env, ipKey })
-          : await onRequest({ request, env, ipKey });
+          : pathname === "/api/deseos-metricas"
+            ? await metricsService.handleApiRequest({ request, env, ipKey })
+            : await onRequest({ request, env, ipKey });
       const outHeaders = Object.fromEntries(result.headers.entries());
       if (result.status === 413 || result.status === 400) {
         outHeaders.Connection = "close";
@@ -155,6 +169,13 @@ const server = createServer({ maxHeaderSize: 8192 }, async (req, res) => {
       ...baseHeaders,
       "Retry-After": String(staticLimit.retryAfter),
     }).end();
+  }
+  if (site && pathname === "/deseos-espana-2027/" && ["GET", "HEAD"].includes(req.method)) {
+    const bundle = await metricsService.loadBundle();
+    const cacheKey = `${bundle.latest?.snapshotDate ?? "none"}:${bundle.latest?.generatedAt ?? "none"}:${bundle.history.length}`;
+    return site.serveDynamicHtml(req, res, "/deseos-espana-2027/index.html", cacheKey, (html) =>
+      injectAnalyticsSsr(html, bundle),
+    );
   }
   return site ? site(req, res) : res.writeHead(404, baseHeaders).end();
 });
