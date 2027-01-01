@@ -63,6 +63,7 @@ export interface EditorialSummary {
 
 export interface MetricsPayload {
   readonly schemaVersion: 1;
+  readonly evaluatorVersion?: number;
   readonly snapshotDate: string;
   readonly generatedAt: string;
   readonly status: "published" | "collecting";
@@ -114,6 +115,8 @@ function round3(value: number): number {
 function increment(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
+
+export const EVALUATOR_VERSION = 2;
 
 /**
  * Acumulador en memoria constante O(1): mantiene únicamente contadores numéricos
@@ -203,7 +206,7 @@ export function createMetricsAccumulator() {
       snapshotDate,
       generatedAt = new Date().toISOString(),
       minWishesPublic = 20,
-      minBucketCount = 5,
+      minBucketCount = 3,
       sampled = false,
     }: {
       snapshotDate: string;
@@ -218,6 +221,7 @@ export function createMetricsAccumulator() {
       if (!published) {
         return {
           schemaVersion: 1,
+          evaluatorVersion: EVALUATOR_VERSION,
           snapshotDate,
           generatedAt,
           status,
@@ -304,6 +308,7 @@ export function createMetricsAccumulator() {
 
       return {
         schemaVersion: 1,
+        evaluatorVersion: EVALUATOR_VERSION,
         snapshotDate,
         generatedAt,
         status,

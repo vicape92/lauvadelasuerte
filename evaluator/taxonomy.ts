@@ -250,12 +250,12 @@ const PRIMARY_QUESTIONS_CACHE: Readonly<Record<string, DecisionQuestionSpec>> = 
   es_valido: {
     type: "noul",
     instructions:
-      "¿El texto es un deseo, felicitación o mensaje genuino de Año Nuevo en español (o lengua cooficial de España) apto para el análisis colectivo?",
+      "¿Este texto fue escrito por una persona con algún sentido comunicativo (deseo, felicitación, cariño, ánimo, broma, reflexión o palabra suelta con intención positiva), en lugar de ser basura técnica, spam comercial o prueba vacía?",
     criteria: {
       true_description:
-        "Es un deseo, brindis, agradecimiento o felicitación real para el nuevo año, aunque sea breve o en tono de humor.",
+        "Cualquier mensaje humano con intención comunicativa: deseos breves («salud», «paz», «dinero»), frases cariñosas («te quiero», «eres lo más»), bromas o ironía entre amigos, lenguaje coloquial, emojis acompañando palabras, o deseos en cualquier idioma aunque no mencionen explícitamente 2027 ni Año Nuevo.",
       false_description:
-        "Es spam, enlaces promocionales, texto de prueba sin sentido (asdf, test, 1234), insultos graves, discurso de odio o basura ilegible.",
+        "Únicamente basura ilegible o teclas al azar («asdf», «jjjj», «12345»), textos vacíos de prueba técnica («test», «prueba», «probando»), enlaces publicitarios/spam comercial o insultos graves y discurso de odio explícito.",
     },
   },
   tipo_deseo: {

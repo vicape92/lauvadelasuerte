@@ -108,12 +108,13 @@
       return new Intl.DateTimeFormat("es-ES", {
         day: "numeric",
         month: "short",
-        year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
         timeZone: "Europe/Madrid",
       }).format(dt);
     };
+
+    const medalClasses = ["podium-gold", "podium-silver", "podium-bronze"];
 
     const renderDistCard = (title, items) => {
       if (!Array.isArray(items) || items.length === 0) return null;
@@ -148,88 +149,122 @@
         const validWishes = latest?.validWishes ?? 0;
         const minNeeded = latest?.minWishesPublic ?? 20;
         const pctDone = clampPct((validWishes / Math.max(1, minNeeded)) * 100);
-        const note = latest?.generatedAt
-          ? el("p", { class: "metrics-meta-note" }, [
-              "Última comprobación automática: ",
-              el("time", { datetime: latest.generatedAt }, [`${fmtTsMadrid(latest.generatedAt)} (hora de Madrid)`]),
-              ".",
-            ])
-          : el("p", { class: "metrics-meta-note" }, [
-              "El evaluador automático se ejecuta cada día a las 04:00 (hora de Madrid) hasta el 5 de enero de 2027 inclusive.",
-            ]);
 
         nodes.push(
           el("article", { class: "metrics-collecting", "aria-live": "polite" }, [
-            el("div", { class: "metrics-collecting-head" }, [
-              el("span", { class: "eyebrow" }, ["✦ Recopilación en marcha"]),
-              el("h2", {}, ["Esperando el umbral mínimo de anonimato"]),
-            ]),
+            el("span", { class: "eyebrow" }, ["✦ Recopilación en marcha"]),
+            el("h2", {}, ["Primeros deseos llegando de toda España"]),
             el("p", {}, [
-              "Para garantizar que ningún deseo pueda asociarse a una persona concreta, el análisis diario se publica automáticamente a partir de ",
-              el("strong", {}, [`${fmtInt(minNeeded)} deseos válidos`]),
-              " y solo muestra categorías o conceptos con al menos ",
-              el("strong", {}, [`k ≥ ${fmtInt(latest?.minBucketCount ?? 5)}`]),
-              " apariciones.",
+              "Para proteger el anonimato de cada participante, el retrato colectivo se desbloquea automáticamente al superar los ",
+              el("strong", {}, [`${fmtInt(minNeeded)} deseos compartidos`]),
+              " y se actualiza cada 3 horas hasta el 5 de enero.",
             ]),
             el("div", { class: "collecting-progress" }, [
               el("div", { class: "metric-row-head" }, [
-                el("span", {}, ["Progreso hacia la primera publicación diaria"]),
-                el("strong", {}, [`${fmtInt(validWishes)} / ${fmtInt(minNeeded)} deseos válidos`]),
+                el("span", {}, ["Camino a la primera publicación"]),
+                el("strong", {}, [`${fmtInt(validWishes)} / ${fmtInt(minNeeded)} deseos`]),
               ]),
               el("progress", {
                 class: "metric-bar",
                 max: "100",
                 value: pctDone,
-                "aria-label": "Progreso hacia el mínimo de anonimato",
+                "aria-label": "Progreso hacia la primera publicación",
               }),
             ]),
-            note,
+            el("div", { class: "cta-row" }, [
+              el("a", { class: "btn-primary", href: "/#crear" }, ["Aportar mi deseo ahora"]),
+            ]),
           ]),
         );
         metricsRoot.replaceChildren(...nodes);
         return;
       }
 
+      const updatedLabel = fmtTsMadrid(latest.generatedAt);
+
       if (latest.editorial) {
         const editorialChildren = [
-          el("span", { class: "eyebrow" }, [`✦ Informe diario · ${fmtShortDate(latest.snapshotDate)}`]),
+          el("div", { class: "editorial-hero-top" }, [
+            el("span", { class: "live-badge" }, [
+              el("span", { class: "live-dot", "aria-hidden": "true" }),
+              ` En directo · Actualizado ${updatedLabel}`,
+            ]),
+            el("span", { class: "editorial-sample-chip" }, [
+              `${fmtInt(latest.validWishes)} deseos analizados`,
+            ]),
+          ]),
           el("h2", { id: "resumen-diario" }, [latest.editorial.headline || ""]),
-          el("p", { class: "metrics-editorial-lead" }, [latest.editorial.summary || ""]),
+          el("p", { class: "editorial-hero-lead" }, [latest.editorial.summary || ""]),
         ];
         if (Array.isArray(latest.editorial.highlights) && latest.editorial.highlights.length > 0) {
           editorialChildren.push(
             el(
               "ul",
-              { class: "editorial-highlights" },
+              { class: "editorial-highlight-grid" },
               latest.editorial.highlights.map((h) => el("li", {}, [String(h)])),
             ),
           );
         }
         nodes.push(
-          el("article", { class: "panel metrics-editorial", "aria-labelledby": "resumen-diario" }, editorialChildren),
+          el("article", { class: "metrics-editorial-hero", "aria-labelledby": "resumen-diario" }, editorialChildren),
         );
       }
 
-      if (Array.isArray(latest.top10) && latest.top10.length > 0) {
-        nodes.push(
-          el("section", { class: "panel", "aria-labelledby": "top10-titulo" }, [
-            el("h2", { id: "top10-titulo" }, ["Top 10 de los deseos de España para 2027"]),
+      const top10 = Array.isArray(latest.top10) ? latest.top10 : [];
+      if (top10.length > 0) {
+        const podium = top10.slice(0, 3);
+        const rest = top10.slice(3);
+        const topChildren = [
+          el("div", { class: "section-head" }, [
+            el("span", { class: "eyebrow" }, ["✦ Ranking de España 2027"]),
+            el("h2", { id: "top10-titulo" }, ["Lo que más nos deseamos este año"]),
             el("p", { class: "metrics-sub" }, [
-              "Cada deseo se clasifica de forma determinista con una categoría principal (barra morada) y hasta dos temáticas secundarias (barra suave de presencia total).",
+              "Cada mensaje refleja un deseo principal y a menudo combina varias ilusiones a la vez.",
             ]),
+          ]),
+          el(
+            "div",
+            { class: "podium-grid", "aria-label": "Los 3 deseos más repetidos" },
+            podium.map((cat, idx) => {
+              const p1 = clampPct(cat.primaryPct);
+              const p2 = clampPct(cat.totalPresencePct);
+              return el("article", { class: `podium-card ${medalClasses[idx] || ""}`.trim() }, [
+                el("div", { class: "podium-head" }, [
+                  el("span", { class: "podium-rank" }, [`0${idx + 1}`]),
+                  el("span", { class: "podium-pct" }, [`${fmtPct(p1)} %`]),
+                ]),
+                el("h3", { class: "podium-title" }, [cat.label || ""]),
+                el("progress", {
+                  class: "metric-bar metric-bar-primary",
+                  max: "100",
+                  value: p1,
+                  "aria-label": `${cat.label || ""}: ${fmtPct(p1)} por ciento como deseo principal`,
+                }),
+                el("p", { class: "podium-sub" }, [
+                  "Presente en el ",
+                  el("strong", {}, [`${fmtPct(p2)} %`]),
+                  " de los deseos",
+                ]),
+              ]);
+            }),
+          ),
+        ];
+
+        if (rest.length > 0) {
+          topChildren.push(
             el(
               "ol",
-              { class: "ranking-list" },
-              latest.top10.map((cat, idx) => {
+              { class: "ranking-list", start: "4" },
+              rest.map((cat, idx) => {
                 const p1 = clampPct(cat.primaryPct);
                 const p2 = clampPct(cat.totalPresencePct);
                 return el("li", { class: "ranking-item" }, [
                   el("div", { class: "ranking-item-head" }, [
-                    el("span", { class: "ranking-rank", "aria-hidden": "true" }, [`#${idx + 1}`]),
+                    el("span", { class: "ranking-rank", "aria-hidden": "true" }, [`#${idx + 4}`]),
                     el("span", { class: "ranking-label" }, [cat.label || ""]),
                     el("span", { class: "ranking-pcts" }, [
                       el("strong", {}, [`${fmtPct(p1)} %`]),
-                      ` principal · ${fmtPct(p2)} % presencia total`,
+                      ` principal · presente en ${fmtPct(p2)} %`,
                     ]),
                   ]),
                   el("div", { class: "ranking-bars" }, [
@@ -243,22 +278,29 @@
                       class: "metric-bar metric-bar-secondary",
                       max: "100",
                       value: p2,
-                      "aria-label": `${cat.label || ""}: ${fmtPct(p2)} por ciento de presencia total`,
+                      "aria-label": `${cat.label || ""}: presente en el ${fmtPct(p2)} por ciento de los deseos`,
                     }),
                   ]),
                 ]);
               }),
             ),
-          ]),
+          );
+        }
+
+        nodes.push(
+          el("section", { class: "panel panel-showcase", "aria-labelledby": "top10-titulo" }, topChildren),
         );
       }
 
       if (Array.isArray(latest.concepts) && latest.concepts.length > 0) {
         nodes.push(
-          el("section", { class: "panel", "aria-labelledby": "conceptos-titulo" }, [
-            el("h2", { id: "conceptos-titulo" }, ["Palabras y conceptos más repetidos"]),
-            el("p", { class: "metrics-sub" }, [
-              `Catálogo cerrado de conceptos normalizados sin nombres propios ni citas literales (solo se muestran conceptos con k ≥ ${fmtInt(latest.minBucketCount ?? 5)}).`,
+          el("section", { class: "panel panel-cloud", "aria-labelledby": "conceptos-titulo" }, [
+            el("div", { class: "section-head" }, [
+              el("span", { class: "eyebrow" }, ["✦ Mapa de ideas"]),
+              el("h2", { id: "conceptos-titulo" }, ["Las palabras que definen 2027"]),
+              el("p", { class: "metrics-sub" }, [
+                "Los temas y deseos concretos que más se repiten en los mensajes enviados por toda España.",
+              ]),
             ]),
             el(
               "ul",
@@ -277,35 +319,42 @@
       }
 
       const cards = [
-        renderDistCard("Emoción predominante", latest.emotions),
-        renderDistCard("Destinatario implícito", latest.recipients),
-        renderDistCard("Enfoque del deseo", latest.natures),
+        renderDistCard("Qué sentimos", latest.emotions),
+        renderDistCard("A quién le escribimos", latest.recipients),
+        renderDistCard("Corazón vs. metas", latest.natures),
       ].filter(Boolean);
       const intent = latest.intentRates ?? {};
       nodes.push(
         el("section", { class: "panel", "aria-labelledby": "radiografia-titulo" }, [
-          el("h2", { id: "radiografia-titulo" }, ["Radiografía emocional y de intención"]),
-          el("div", { class: "radiografia-grid" }, cards),
-          el("div", { class: "stat-row intent-kpis", "aria-label": "Indicadores de intención" }, [
-            el("div", { class: "stat-box" }, [
-              el("span", { class: "stat-value" }, [`${fmtPct(intent.concretePct)} %`]),
-              el("span", { class: "stat-label" }, [
-                `Deseos concretos (vs. ${fmtPct(intent.genericPct)} % clásicos)`,
+          el("div", { class: "section-head" }, [
+            el("span", { class: "eyebrow" }, ["✦ Radiografía emocional"]),
+            el("h2", { id: "radiografia-titulo" }, ["Cómo nos expresamos al empezar el año"]),
+          ]),
+          el("div", { class: "spotlight-grid", "aria-label": "Claves del año" }, [
+            el("div", { class: "spotlight-card" }, [
+              el("span", { class: "spotlight-num" }, [`${fmtPct(intent.concretePct)} %`]),
+              el("span", { class: "spotlight-title" }, ["Con propósito concreto"]),
+              el("span", { class: "spotlight-desc" }, [
+                `Frente al ${fmtPct(intent.genericPct)} % que elige una felicitación clásica`,
               ]),
             ]),
-            el("div", { class: "stat-box" }, [
-              el("span", { class: "stat-value" }, [`${fmtPct(intent.gratitudePct)} %`]),
-              el("span", { class: "stat-label" }, ["Expresan gratitud explícita"]),
+            el("div", { class: "spotlight-card" }, [
+              el("span", { class: "spotlight-num" }, [`${fmtPct(intent.gratitudePct)} %`]),
+              el("span", { class: "spotlight-title" }, ["Dan las gracias"]),
+              el("span", { class: "spotlight-desc" }, ["Mensajes de agradecimiento a quien recibe la uva"]),
             ]),
-            el("div", { class: "stat-box" }, [
-              el("span", { class: "stat-value" }, [`${fmtPct(intent.resiliencePct)} %`]),
-              el("span", { class: "stat-label" }, ["Hablan de superación y resiliencia"]),
+            el("div", { class: "spotlight-card" }, [
+              el("span", { class: "spotlight-num" }, [`${fmtPct(intent.resiliencePct)} %`]),
+              el("span", { class: "spotlight-title" }, ["Miran adelante"]),
+              el("span", { class: "spotlight-desc" }, ["Deseos de superación, fuerza y nuevos comienzos"]),
             ]),
-            el("div", { class: "stat-box" }, [
-              el("span", { class: "stat-value" }, [`${fmtPct(intent.humorPct)} %`]),
-              el("span", { class: "stat-label" }, ["Incluyen humor o tono festivo"]),
+            el("div", { class: "spotlight-card" }, [
+              el("span", { class: "spotlight-num" }, [`${fmtPct(intent.humorPct)} %`]),
+              el("span", { class: "spotlight-title" }, ["Con humor y chispa"]),
+              el("span", { class: "spotlight-desc" }, ["Brindis, bromas cariñosas y tono festivo"]),
             ]),
           ]),
+          el("div", { class: "radiografia-grid" }, cards),
         ]),
       );
 
@@ -313,22 +362,25 @@
       if (publishedHistory.length > 0) {
         nodes.push(
           el("section", { class: "panel", "aria-labelledby": "evolucion-titulo" }, [
-            el("h2", { id: "evolucion-titulo" }, ["Evolución día a día hasta el 5 de enero"]),
+            el("div", { class: "section-head" }, [
+              el("span", { class: "eyebrow" }, ["✦ Día a día"]),
+              el("h2", { id: "evolucion-titulo" }, ["Cómo evoluciona el pulso hasta el 5 de enero"]),
+            ]),
             el(
               "div",
               { tabindex: "0", role: "region", "aria-labelledby": "evolucion-caption", class: "table-wrapper" },
               [
                 el("table", { class: "evolution-table" }, [
                   el("caption", { id: "evolucion-caption" }, [
-                    "Instantáneas diarias del experimento colectivo 2027",
+                    "Evolución diaria de los deseos compartidos en España para 2027",
                   ]),
                   el("thead", {}, [
                     el("tr", {}, [
                       el("th", { scope: "col" }, ["Día"]),
-                      el("th", { scope: "col" }, ["Deseos válidos"]),
-                      el("th", { scope: "col" }, ["Temática líder"]),
+                      el("th", { scope: "col" }, ["Deseos"]),
+                      el("th", { scope: "col" }, ["Deseo líder"]),
                       el("th", { scope: "col" }, ["Emoción dominante"]),
-                      el("th", { scope: "col" }, ["Deseos concretos"]),
+                      el("th", { scope: "col" }, ["Propósitos concretos"]),
                     ]),
                   ]),
                   el(
@@ -357,40 +409,13 @@
         );
       }
 
-      const confPct = Math.round((latest.avgCategoryConfidence ?? 0) * 100);
       nodes.push(
-        el("aside", { class: "panel transparency-seal", "aria-labelledby": "transparencia-titulo" }, [
-          el("h3", { id: "transparencia-titulo" }, ["Sello de transparencia del análisis"]),
-          el("dl", { class: "seal-grid" }, [
-            el("div", {}, [
-              el("dt", {}, ["Última actualización"]),
-              el("dd", {}, [
-                el("time", { datetime: latest.generatedAt || "" }, [
-                  `${fmtTsMadrid(latest.generatedAt)} (Madrid)`,
-                ]),
-              ]),
-            ]),
-            el("div", {}, [
-              el("dt", {}, ["Deseos válidos analizados"]),
-              el("dd", {}, [
-                `${fmtInt(latest.validWishes)} `,
-                el("small", {}, [`(${fmtInt(latest.totalProcessed)} procesados en RAM)`]),
-              ]),
-            ]),
-            el("div", {}, [
-              el("dt", {}, ["Confianza media del modelo"]),
-              el("dd", {}, [
-                `${confPct} % `,
-                el("small", {}, [`(${latest.decisionModel || "gemini-decision-2"})`]),
-              ]),
-            ]),
-            el("div", {}, [
-              el("dt", {}, ["Cobertura"]),
-              el("dd", {}, [
-                latest.sampled ? "Muestra aleatoria uniforme acotada" : "100 % de los deseos vigentes",
-              ]),
-            ]),
-          ]),
+        el("p", { class: "live-footnote" }, [
+          "Estudio vivo y 100 % anónimo con ",
+          el("strong", {}, [`${fmtInt(latest.validWishes)} deseos`]),
+          " · Última actualización: ",
+          el("time", { datetime: latest.generatedAt || "" }, [`${updatedLabel} (hora de Madrid)`]),
+          " · Se renueva automáticamente cada 3 horas hasta el 5 de enero.",
         ]),
       );
 

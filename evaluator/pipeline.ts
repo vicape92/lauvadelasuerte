@@ -27,6 +27,7 @@ export interface EvaluationConfig {
   readonly snapshotDate: string;
   readonly minWishesPublic?: number;
   readonly minBucketCount?: number;
+  readonly validThreshold?: number;
   readonly confidenceThreshold?: number;
   readonly secondaryCategoryThreshold?: number;
   readonly secondaryConceptThreshold?: number;
@@ -63,20 +64,22 @@ interface PipelineState {
 }
 
 const URL_ONLY_RE = /^(?:https?:\/\/|www\.)\S+$/i;
-const REPEATED_CHAR_RE = /(.)\1{7,}/u;
-const LETTER_RE = /\p{L}/gu;
+const ONLY_REPEATED_CHAR_RE = /^([^\s])\1{4,}$/u;
+const ALPHANUM_RE = /[\p{L}\p{N}]/gu;
 
 /**
- * Pre-filtro determinista en RAM: descarta ruido evidente sin consumir cuota de API.
+ * Pre-filtro determinista en RAM: descarta únicamente cadenas vacías, spam de URLs
+ * o cadenas compuestas por un solo carácter repetido, preservando mensajes expresivos
+ * como «Feliz añoooooooo!» o «Suerte!!!!!!!!».
  */
 export function prefilterWish(raw: string): boolean {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
-  if (trimmed.length < 3) return false;
+  if (trimmed.length < 2) return false;
   if (URL_ONLY_RE.test(trimmed)) return false;
-  if (REPEATED_CHAR_RE.test(trimmed)) return false;
-  const letters = trimmed.match(LETTER_RE);
-  if (!letters || letters.length < 3) return false;
+  if (ONLY_REPEATED_CHAR_RE.test(trimmed)) return false;
+  const alphaNum = trimmed.match(ALPHANUM_RE);
+  if (!alphaNum || alphaNum.length < 2) return false;
   return true;
 }
 
@@ -111,11 +114,13 @@ function topRankedKeys(
  */
 export function createWishEvaluationChain({
   decisionsClient,
+  validThreshold = 0.25,
   confidenceThreshold = 0.55,
   secondaryCategoryThreshold = 0.2,
   secondaryConceptThreshold = 0.12,
 }: {
   decisionsClient: DecisionsClient;
+  validThreshold?: number;
   confidenceThreshold?: number;
   secondaryCategoryThreshold?: number;
   secondaryConceptThreshold?: number;
@@ -144,7 +149,7 @@ export function createWishEvaluationChain({
 
       const answers = await decisionsClient.evaluate(state.text, primaryQuestions);
       const validAns = asNoul(answers, "es_valido");
-      const isValid = validAns ? validAns.noul >= 0.5 : false;
+      const isValid = validAns ? validAns.noul >= validThreshold : true;
       if (!isValid) {
         return { ...state, text: undefined, valid: false };
       }
@@ -297,7 +302,8 @@ export async function runEvaluation({
   const {
     snapshotDate,
     minWishesPublic = 20,
-    minBucketCount = 5,
+    minBucketCount = 3,
+    validThreshold = 0.25,
     confidenceThreshold = 0.55,
     secondaryCategoryThreshold = 0.2,
     secondaryConceptThreshold = 0.12,
@@ -308,6 +314,7 @@ export async function runEvaluation({
 
   const wishChain = createWishEvaluationChain({
     decisionsClient,
+    validThreshold,
     confidenceThreshold,
     secondaryCategoryThreshold,
     secondaryConceptThreshold,

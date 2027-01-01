@@ -61,12 +61,14 @@ test("Taxonomía cerrada cumple 12 macro-categorías, <= 80 conceptos y 10 pregu
   assert.deepEqual(Object.keys(refine).sort(), ["concepto_deseo", "tipo_deseo"]);
 });
 
-test("Pre-filtro determinista descarta ruido evidente sin gastar llamadas", () => {
+test("Pre-filtro determinista descarta solo basura pura y acepta mensajes expresivos en español", () => {
   assert.equal(prefilterWish(""), false);
   assert.equal(prefilterWish("   "), false);
-  assert.equal(prefilterWish("123456"), false);
   assert.equal(prefilterWish("https://spam.example/promo"), false);
   assert.equal(prefilterWish("aaaaaaaaaa"), false);
+  assert.equal(prefilterWish("Feliz añoooooooo!"), true);
+  assert.equal(prefilterWish("Suerte!!!!!!!!"), true);
+  assert.equal(prefilterWish("Paz"), true);
   assert.equal(prefilterWish("Mucha salud y paz para 2027"), true);
 });
 
@@ -312,36 +314,51 @@ test("Tope maxWishes marca sampled=true sin consumir más deseos del stream", as
   assert.equal(yielded, 11); // 10 procesados + 1 comprobación de existencia de más registros
 });
 
-test("Planificador Europe/Madrid ejecuta hasta el 5 de enero de 2027 inclusive y se detiene después", () => {
-  // 1 ene 2027 02:30 UTC = 03:30 CET Madrid -> siguiente ejecución hoy a las 04:00 CET (03:00 UTC)
-  const beforeRun = computeNextRun({
-    now: new Date("2027-01-01T02:30:00Z"),
+test("Planificador Europe/Madrid ejecuta cada 3 horas hasta el 5 de enero de 2027 inclusive y se detiene después", () => {
+  // 1 ene 2027 11:30 UTC = 12:30 CET Madrid -> siguiente franja de 3 h hoy a las 15:00 CET (14:00 UTC)
+  const slotMidday = computeNextRun({
+    now: new Date("2027-01-01T11:30:00Z"),
     timeZone: "Europe/Madrid",
-    targetHour: 4,
+    intervalHours: 3,
     targetMinute: 0,
     endDate: "2027-01-05",
   });
-  assert.ok(beforeRun);
-  assert.equal(beforeRun.runDate, "2027-01-01");
-  assert.equal(new Date(beforeRun.runAtMs).toISOString(), "2027-01-01T03:00:00.000Z");
+  assert.ok(slotMidday);
+  assert.equal(slotMidday.runDate, "2027-01-01");
+  assert.equal(slotMidday.runHour, 15);
+  assert.equal(new Date(slotMidday.runAtMs).toISOString(), "2027-01-01T14:00:00.000Z");
 
-  // 4 ene 2027 10:00 UTC -> siguiente ejecución 5 ene 2027 04:00 CET (inclusive)
-  const lastDay = computeNextRun({
-    now: new Date("2027-01-04T10:00:00Z"),
+  // 4 ene 2027 21:30 UTC = 22:30 CET -> salta al 5 ene 2027 00:00 CET (23:00 UTC del día 4)
+  const nextDaySlot = computeNextRun({
+    now: new Date("2027-01-04T21:30:00Z"),
     timeZone: "Europe/Madrid",
-    targetHour: 4,
+    intervalHours: 3,
     targetMinute: 0,
     endDate: "2027-01-05",
   });
-  assert.ok(lastDay);
-  assert.equal(lastDay.runDate, "2027-01-05");
-  assert.equal(new Date(lastDay.runAtMs).toISOString(), "2027-01-05T03:00:00.000Z");
+  assert.ok(nextDaySlot);
+  assert.equal(nextDaySlot.runDate, "2027-01-05");
+  assert.equal(nextDaySlot.runHour, 0);
+  assert.equal(new Date(nextDaySlot.runAtMs).toISOString(), "2027-01-04T23:00:00.000Z");
 
-  // 5 ene 2027 05:00 UTC (06:00 Madrid, ya pasó la ejecución final del día 5) -> null
+  // 5 ene 2027 19:30 UTC = 20:30 CET -> última franja del 5 de enero a las 21:00 CET (20:00 UTC)
+  const finalSlot = computeNextRun({
+    now: new Date("2027-01-05T19:30:00Z"),
+    timeZone: "Europe/Madrid",
+    intervalHours: 3,
+    targetMinute: 0,
+    endDate: "2027-01-05",
+  });
+  assert.ok(finalSlot);
+  assert.equal(finalSlot.runDate, "2027-01-05");
+  assert.equal(finalSlot.runHour, 21);
+  assert.equal(new Date(finalSlot.runAtMs).toISOString(), "2027-01-05T20:00:00.000Z");
+
+  // 5 ene 2027 20:30 UTC (21:30 CET, ya pasó la última franja de las 21:00 del día 5) -> null
   const afterFinal = computeNextRun({
-    now: new Date("2027-01-05T05:00:00Z"),
+    now: new Date("2027-01-05T20:30:00Z"),
     timeZone: "Europe/Madrid",
-    targetHour: 4,
+    intervalHours: 3,
     targetMinute: 0,
     endDate: "2027-01-05",
   });
@@ -353,7 +370,7 @@ test("Planificador Europe/Madrid ejecuta hasta el 5 de enero de 2027 inclusive y
   assert.equal(getLocalDateTimeParts(new Date("2027-01-05T23:30:00Z"), "Europe/Madrid").dateStr, "2027-01-06");
 });
 
-test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, escapan HTML y respetan CSP sin inline", async (t) => {
+test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, escapan HTML, omiten jerga técnica y respetan CSP sin inline", async (t) => {
   const rows = new Map();
   let getCalls = 0;
 
@@ -392,11 +409,12 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
     editorial_model: "gemini-helium",
     payload: {
       schemaVersion: 1,
+      evaluatorVersion: 2,
       snapshotDate: "2027-01-02",
       generatedAt: "2027-01-02T03:00:00.000Z",
       status: "published",
       minWishesPublic: 20,
-      minBucketCount: 5,
+      minBucketCount: 3,
       totalProcessed: 55,
       validWishes: 50,
       discardedWishes: 5,
@@ -461,6 +479,8 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
   const data = await ok1.json();
   assert.equal(data.latest.validWishes, 50);
   assert.equal(data.history.length, 1);
+  assert.equal("avgCategoryConfidence" in data.latest, false);
+  assert.equal("decisionModel" in data.latest, false);
 
   const ok2 = await service.handleApiRequest({
     request: new Request(origin + "/api/deseos-metricas", { method: "GET" }),
@@ -470,7 +490,7 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
   assert.equal(ok2.status, 200);
   assert.equal(getCalls - beforeCalls, 1);
 
-  // Inyección SSR escapa HTML malicioso y no introduce scripts ni estilos inline
+  // Inyección SSR escapa HTML malicioso, no introduce scripts/estilos inline ni jerga técnica
   const template = `<!doctype html><html lang="es"><head><script type="application/ld+json">{"dateModified": "2026-12-30"}</script></head><body><section>${SSR_PLACEHOLDER}</section></body></html>`;
   const ssrHtml = injectAnalyticsSsr(template, data);
   assert.ok(!ssrHtml.includes("<script>alert(1)</script>"));
@@ -478,6 +498,9 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
   assert.ok(ssrHtml.includes('"dateModified": "2027-01-02"'));
   assert.doesNotMatch(ssrHtml, /\sstyle\s*=/i);
   assert.doesNotMatch(ssrHtml, /\bon[a-z]+\s*=/i);
+  assert.doesNotMatch(ssrHtml, /\bRAM\b/i);
+  assert.doesNotMatch(ssrHtml, /confianza media/i);
+  assert.doesNotMatch(ssrHtml, /gemini-decision/i);
 
   // Integración con static.js serveDynamicHtml
   const dir = await mkdtemp(join(tmpdir(), "uva-ssr-"));
@@ -511,7 +534,7 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
   assert.ok(body.includes("Salud y bienestar"));
 });
 
-test("evaluator/index.ts está disponible en el contexto y carga sin errores de sintaxis TS", async () => {
+test("evaluator/index.ts está disponible en el contexto y la página pública no expone jerga técnica", async () => {
   const { existsSync } = await import("node:fs");
   const { readFile } = await import("node:fs/promises");
   const dockerignoreUrl = new URL("../.dockerignore", import.meta.url);
@@ -519,5 +542,11 @@ test("evaluator/index.ts está disponible en el contexto y carga sin errores de 
     const dockerignore = await readFile(dockerignoreUrl, "utf8");
     assert.match(dockerignore, /^!evaluator\/\*\*$/m);
   }
+  const pageHtml = await readFile(
+    new URL("../public/deseos-espana-2027/index.html", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(pageHtml, /\bRAM\b/i);
+  assert.doesNotMatch(pageHtml, /confianza media/i);
   await import("../evaluator/index.ts");
 });

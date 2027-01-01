@@ -1,5 +1,6 @@
 import { storage } from "../server/storage.js";
 import { metricsStorage } from "../server/metricsStorage.js";
+import { EVALUATOR_VERSION } from "./aggregator.ts";
 import { createGoogleAIClients } from "./geminiClient.ts";
 import { runEvaluation } from "./pipeline.ts";
 import {
@@ -30,11 +31,13 @@ function loadConfig(env = process.env) {
   return {
     endDate: assertIsoDate(env.EVAL_END_DATE || "2027-01-05"),
     timeZone: env.EVAL_TIMEZONE || "Europe/Madrid",
+    intervalHours: parseIntEnv(env.EVAL_INTERVAL_HOURS, 3, 1, 24),
     hour: parseIntEnv(env.EVAL_HOUR, 4, 0, 23),
     minute: parseIntEnv(env.EVAL_MINUTE, 0, 0, 59),
     runOnStartupIfMissing: (env.EVAL_RUN_ON_STARTUP_IF_MISSING ?? "true") !== "false",
     minWishesPublic: parseIntEnv(env.EVAL_MIN_WISHES_PUBLIC, 20, 1, 100000),
-    minBucketCount: parseIntEnv(env.EVAL_MIN_BUCKET_COUNT, 5, 1, 10000),
+    minBucketCount: parseIntEnv(env.EVAL_MIN_BUCKET_COUNT, 3, 1, 10000),
+    validThreshold: parseFloatEnv(env.EVAL_VALID_THRESHOLD, 0.25, 0.01, 0.99),
     confidenceThreshold: parseFloatEnv(env.EVAL_CONFIDENCE_THRESHOLD, 0.55, 0.1, 0.99),
     batchSize: parseIntEnv(env.EVAL_BATCH_SIZE, 20, 1, 100),
     maxConcurrency: parseIntEnv(env.EVAL_MAX_CONCURRENCY, 6, 1, 32),
@@ -65,18 +68,24 @@ async function main() {
     running = true;
     const started = Date.now();
     try {
-      if (!force) {
+      if (!force && reason === "startup") {
         const existing = await metricsDb.getByDate(snapshotDate);
-        if (existing && reason === "startup") {
-          console.log(
-            `[evaluador] Snapshot ${snapshotDate} ya existe (${existing.status}, ${existing.valid_wishes} válidos); se omite ejecución inicial.`,
-          );
-          return;
+        if (existing) {
+          const version = existing.payload?.evaluatorVersion ?? 1;
+          const generatedMs = Date.parse(existing.generated_at ?? "");
+          const ageMs = Number.isFinite(generatedMs) ? Date.now() - generatedMs : Infinity;
+          const staleMs = cfg.intervalHours * 3600000;
+          if (version >= EVALUATOR_VERSION && ageMs < staleMs) {
+            console.log(
+              `[evaluador] Snapshot ${snapshotDate} reciente (v${version}, hace ${Math.round(ageMs / 60000)} min, ${existing.valid_wishes} válidos); se omite ejecución inicial.`,
+            );
+            return;
+          }
         }
       }
 
       console.log(
-        `[evaluador] Iniciando evaluación (${reason}) para ${snapshotDate} [decision=${decisionsClient.model}, editorial=${editorialClient.model}, maxWishes=${cfg.maxWishes}]`,
+        `[evaluador] Iniciando evaluación (${reason}) para ${snapshotDate} [v${EVALUATOR_VERSION}, validThreshold=${cfg.validThreshold}, interval=${cfg.intervalHours}h]`,
       );
 
       const record = await runEvaluation({
@@ -88,6 +97,7 @@ async function main() {
           snapshotDate,
           minWishesPublic: cfg.minWishesPublic,
           minBucketCount: cfg.minBucketCount,
+          validThreshold: cfg.validThreshold,
           confidenceThreshold: cfg.confidenceThreshold,
           batchSize: cfg.batchSize,
           maxConcurrency: cfg.maxConcurrency,
@@ -143,6 +153,7 @@ async function main() {
     const next = computeNextRun({
       now: new Date(),
       timeZone: cfg.timeZone,
+      intervalHours: cfg.intervalHours,
       targetHour: cfg.hour,
       targetMinute: cfg.minute,
       endDate: cfg.endDate,
@@ -155,11 +166,10 @@ async function main() {
       return;
     }
 
-    // setTimeout tiene límite máximo de 2^31 - 1 ms (~24.8 días); acotamos por seguridad.
     const MAX_TIMEOUT = 2_000_000_000;
     const waitMs = Math.min(next.delayMs, MAX_TIMEOUT);
     console.log(
-      `[evaluador] Próxima evaluación programada para ${next.runDate} a las ${String(cfg.hour).padStart(2, "0")}:${String(cfg.minute).padStart(2, "0")} ${cfg.timeZone} (en ${Math.round(next.delayMs / 60000)} min).`,
+      `[evaluador] Próxima evaluación programada para ${next.runDate} a las ${String(next.runHour).padStart(2, "0")}:${String(next.runMinute).padStart(2, "0")} ${cfg.timeZone} (en ${Math.round(next.delayMs / 60000)} min).`,
     );
 
     timer = setTimeout(async () => {

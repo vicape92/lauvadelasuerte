@@ -103,23 +103,30 @@ export function zonedDateTimeToUtcMs(
 
 export interface NextRunSchedule {
   readonly runDate: string;
+  readonly runHour: number;
+  readonly runMinute: number;
   readonly runAtMs: number;
   readonly delayMs: number;
 }
 
 /**
- * Calcula la próxima ejecución diaria a las `targetHour:targetMinute` en `timeZone`
- * hasta `endDate` inclusive. Devuelve `null` si ya no quedan ejecuciones en ventana.
+ * Calcula la próxima ejecución periódica en `timeZone` hasta `endDate` inclusive:
+ * - Con `intervalHours` (por defecto 3, en rango 1..12): franjas alineadas a reloj
+ *   local (ej. 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00).
+ * - Con `intervalHours >= 24`: una ejecución diaria a `targetHour:targetMinute`.
+ * Devuelve `null` si ya no quedan ejecuciones dentro de la ventana.
  */
 export function computeNextRun({
   now = new Date(),
   timeZone = "Europe/Madrid",
+  intervalHours = 3,
   targetHour = 4,
   targetMinute = 0,
   endDate = "2027-01-05",
 }: {
   now?: Date;
   timeZone?: string;
+  intervalHours?: number;
   targetHour?: number;
   targetMinute?: number;
   endDate?: string;
@@ -132,20 +139,44 @@ export function computeNextRun({
     return null;
   }
 
-  let candidateDate = localNow.dateStr;
-  let candidateMs = zonedDateTimeToUtcMs(candidateDate, targetHour, targetMinute, timeZone);
+  const safeInterval =
+    Number.isInteger(intervalHours) && intervalHours >= 1 && intervalHours <= 24
+      ? intervalHours
+      : 3;
 
-  if (candidateMs <= nowMs) {
-    candidateDate = addDaysToIsoDate(localNow.dateStr, 1);
+  const dailySlots: Array<{ hour: number; minute: number }> = [];
+  if (safeInterval >= 24) {
+    dailySlots.push({ hour: targetHour, minute: targetMinute });
+  } else {
+    for (let h = 0; h < 24; h += safeInterval) {
+      dailySlots.push({ hour: h, minute: targetMinute });
+    }
+  }
+
+  for (let dayOffset = 0; dayOffset <= 1; dayOffset++) {
+    const candidateDate =
+      dayOffset === 0 ? localNow.dateStr : addDaysToIsoDate(localNow.dateStr, dayOffset);
     if (!isWithinEvaluationWindow(candidateDate, endDate)) {
       return null;
     }
-    candidateMs = zonedDateTimeToUtcMs(candidateDate, targetHour, targetMinute, timeZone);
+    for (const slot of dailySlots) {
+      const candidateMs = zonedDateTimeToUtcMs(
+        candidateDate,
+        slot.hour,
+        slot.minute,
+        timeZone,
+      );
+      if (candidateMs > nowMs) {
+        return {
+          runDate: candidateDate,
+          runHour: slot.hour,
+          runMinute: slot.minute,
+          runAtMs: candidateMs,
+          delayMs: Math.max(0, candidateMs - nowMs),
+        };
+      }
+    }
   }
 
-  return {
-    runDate: candidateDate,
-    runAtMs: candidateMs,
-    delayMs: Math.max(0, candidateMs - nowMs),
-  };
+  return null;
 }
