@@ -1,0 +1,512 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  WISH_CATEGORIES,
+  WISH_CONCEPTS,
+  CATEGORY_MAP,
+  buildPrimaryQuestions,
+  buildRefinementQuestions,
+} from "../evaluator/taxonomy.ts";
+import {
+  createMetricsAccumulator,
+  buildDeterministicEditorialFallback,
+} from "../evaluator/aggregator.ts";
+import {
+  prefilterWish,
+  createWishEvaluationChain,
+  runEvaluation,
+} from "../evaluator/pipeline.ts";
+import {
+  computeNextRun,
+  getLocalDateTimeParts,
+  isWithinEvaluationWindow,
+} from "../evaluator/scheduler.ts";
+import { metricsStorage } from "../server/metricsStorage.js";
+import {
+  createMetricsService,
+  injectAnalyticsSsr,
+  SSR_PLACEHOLDER,
+} from "../server/metricsApi.js";
+import { createSecurityContext } from "../server/security.js";
+import { loadSite } from "../server/static.js";
+
+test("Taxonomía cerrada cumple 12 macro-categorías, <= 80 conceptos y 10 preguntas deterministas", () => {
+  assert.equal(WISH_CATEGORIES.length, 12);
+  assert.ok(WISH_CONCEPTS.length >= 50 && WISH_CONCEPTS.length <= 80);
+
+  const catIds = new Set(WISH_CATEGORIES.map((c) => c.id));
+  assert.equal(catIds.size, WISH_CATEGORIES.length);
+
+  const conceptIds = new Set(WISH_CONCEPTS.map((c) => c.id));
+  assert.equal(conceptIds.size, WISH_CONCEPTS.length);
+  for (const concept of WISH_CONCEPTS) {
+    assert.ok(CATEGORY_MAP.has(concept.category), `Categoría inválida en ${concept.id}`);
+  }
+
+  const questions = buildPrimaryQuestions();
+  assert.equal(Object.keys(questions).length, 10);
+  assert.equal(questions.es_valido.type, "noul");
+  assert.equal(questions.tipo_deseo.type, "choice");
+  assert.equal(questions.concepto_deseo.type, "choice");
+  assert.equal(questions.es_concreto.type, "noul");
+  assert.equal(questions.expresa_gratitud.type, "noul");
+  assert.equal(questions.expresa_superacion.type, "noul");
+  assert.equal(questions.tiene_humor.type, "noul");
+
+  const refine = buildRefinementQuestions(["salud", "familia"], ["buena_salud", "union_familiar"]);
+  assert.deepEqual(Object.keys(refine).sort(), ["concepto_deseo", "tipo_deseo"]);
+});
+
+test("Pre-filtro determinista descarta ruido evidente sin gastar llamadas", () => {
+  assert.equal(prefilterWish(""), false);
+  assert.equal(prefilterWish("   "), false);
+  assert.equal(prefilterWish("123456"), false);
+  assert.equal(prefilterWish("https://spam.example/promo"), false);
+  assert.equal(prefilterWish("aaaaaaaaaa"), false);
+  assert.equal(prefilterWish("Mucha salud y paz para 2027"), true);
+});
+
+test("Pipeline LangChain aplica desempate determinista en Decision 2, elimina texto en RAM y nunca expone deseos a Helium ni a Supabase", async () => {
+  const secretToken = "SECRETO_DESEO_PRIVADO_999";
+  let primaryCalls = 0;
+  let refineCalls = 0;
+  let heliumInputSerialized = "";
+  let persistedRecord = null;
+
+  const decisionsClient = {
+    model: "gemini-decision-2",
+    async evaluate(wishText, questions) {
+      const qKeys = Object.keys(questions);
+      if (qKeys.length === 10) {
+        primaryCalls++;
+        const isAmbiguous = wishText.includes("ambiguo");
+        const isTravel = wishText.includes("viaje");
+        return {
+          es_valido: { type: "noul", noul: 0.96, confidence: 0.96 },
+          tipo_deseo: {
+            type: "choice",
+            choice: isTravel ? "viajes" : "salud",
+            confidence: isAmbiguous ? 0.42 : 0.88,
+            probabilities: isTravel
+              ? { viajes: 0.82, felicidad: 0.25, salud: 0.05 }
+              : isAmbiguous
+                ? { salud: 0.42, familia: 0.39, felicidad: 0.19 }
+                : { salud: 0.88, familia: 0.24, felicidad: 0.04 },
+          },
+          concepto_deseo: {
+            type: "choice",
+            choice: isTravel ? "viajar_mas" : "buena_salud",
+            confidence: isAmbiguous ? 0.45 : 0.84,
+            probabilities: isTravel
+              ? { viajar_mas: 0.78, escapadas_juntos: 0.18 }
+              : { buena_salud: 0.84, union_familiar: 0.16, paz_mental: 0.14 },
+          },
+          emocion: {
+            type: "choice",
+            choice: "esperanza",
+            confidence: 0.85,
+            probabilities: { esperanza: 0.85, gratitud: 0.15 },
+          },
+          destinatario: {
+            type: "choice",
+            choice: "hacia_ti",
+            confidence: 0.8,
+            probabilities: { hacia_ti: 0.8, generico: 0.2 },
+          },
+          naturaleza: {
+            type: "choice",
+            choice: "emocional",
+            confidence: 0.79,
+            probabilities: { emocional: 0.79, mixto: 0.21 },
+          },
+          es_concreto: { type: "noul", noul: isTravel ? 0.9 : 0.2, confidence: 0.9 },
+          expresa_gratitud: { type: "noul", noul: 0.75, confidence: 0.75 },
+          expresa_superacion: { type: "noul", noul: 0.3, confidence: 0.7 },
+          tiene_humor: { type: "noul", noul: 0.1, confidence: 0.9 },
+        };
+      }
+      // Segunda pasada focalizada (desempate determinista)
+      refineCalls++;
+      return {
+        tipo_deseo: {
+          type: "choice",
+          choice: "familia",
+          confidence: 0.77,
+          probabilities: { familia: 0.77, salud: 0.23 },
+        },
+        concepto_deseo: {
+          type: "choice",
+          choice: "union_familiar",
+          confidence: 0.74,
+          probabilities: { union_familiar: 0.74, buena_salud: 0.26 },
+        },
+      };
+    },
+  };
+
+  const editorialClient = {
+    model: "gemini-helium",
+    async summarize(metrics) {
+      heliumInputSerialized = JSON.stringify(metrics);
+      return {
+        headline: "La salud lidera el pulso de deseos en España",
+        summary: "Resumen editorial basado únicamente en métricas agregadas.",
+        highlights: ["Dato agregado 1", "Dato agregado 2", "Dato agregado 3"],
+        source: "gemini-helium",
+      };
+    },
+  };
+
+  const metricsStore = {
+    async upsert(record) {
+      persistedRecord = record;
+    },
+  };
+
+  // Verificación directa del chain por deseo: no debe quedar texto en el resultado
+  const singleChain = createWishEvaluationChain({ decisionsClient });
+  const singleOut = await singleChain.invoke(`Deseo ambiguo ${secretToken}`);
+  assert.equal("text" in singleOut, false);
+  assert.equal(singleOut.refined, true);
+  assert.equal(singleOut.primaryCategory, "familia");
+  assert.equal(singleOut.primaryConcept, "union_familiar");
+
+  // Ejecución completa en streaming con 22 deseos (2 basura prefiltrados + 20 válidos)
+  primaryCalls = 0;
+  refineCalls = 0;
+  async function* fakeStream() {
+    yield "   ";
+    yield "https://spam.example";
+    for (let i = 0; i < 12; i++) yield `Salud para todos ${secretToken} ${i}`;
+    for (let i = 0; i < 6; i++) yield `Un gran viaje en 2027 ${secretToken} ${i}`;
+    for (let i = 0; i < 2; i++) yield `Deseo ambiguo ${secretToken} ${i}`;
+  }
+
+  const record = await runEvaluation({
+    wishStream: fakeStream(),
+    decisionsClient,
+    editorialClient,
+    metricsStore,
+    config: {
+      snapshotDate: "2027-01-01",
+      minWishesPublic: 20,
+      minBucketCount: 5,
+      batchSize: 5,
+      maxConcurrency: 3,
+      maxWishes: 100,
+    },
+  });
+
+  assert.equal(primaryCalls, 20);
+  assert.equal(refineCalls, 2);
+  assert.equal(record.status, "published");
+  assert.equal(record.total_processed, 22);
+  assert.equal(record.valid_wishes, 20);
+  assert.equal(record.sampled, false);
+  assert.equal(record.payload.refinedWishes, 2);
+  assert.equal(record.payload.top10[0].id, "salud");
+  assert.equal(record.payload.editorial?.source, "gemini-helium");
+
+  // Garantía estricta anti-fugas: el texto del deseo jamás llegó a Helium ni a Supabase
+  assert.ok(!heliumInputSerialized.includes(secretToken));
+  assert.ok(!JSON.stringify(persistedRecord).includes(secretToken));
+});
+
+test("k-anonymity oculta desgloses por debajo de minWishesPublic y suprime buckets < minBucketCount", () => {
+  const accSmall = createMetricsAccumulator();
+  for (let i = 0; i < 19; i++) {
+    accSmall.record({
+      valid: true,
+      primaryCategory: "salud",
+      primaryConcept: "buena_salud",
+      emotion: "esperanza",
+      recipient: "hacia_ti",
+      nature: "emocional",
+      categoryConfidence: 0.9,
+      conceptConfidence: 0.9,
+    });
+  }
+  const smallPayload = accSmall.finalize({
+    snapshotDate: "2027-01-01",
+    minWishesPublic: 20,
+    minBucketCount: 5,
+  });
+  assert.equal(smallPayload.status, "collecting");
+  assert.deepEqual(smallPayload.top10, []);
+  assert.deepEqual(smallPayload.concepts, []);
+  assert.equal(smallPayload.editorial, null);
+
+  // Con 20 deseos: 17 salud + 3 humor -> humor (< 5) se suprime por k-anonymity
+  accSmall.record({
+    valid: true,
+    primaryCategory: "humor",
+    primaryConcept: "broma_ironia",
+    emotion: "humor",
+    recipient: "generico",
+    nature: "emocional",
+    categoryConfidence: 0.8,
+    conceptConfidence: 0.8,
+  });
+  const pub = accSmall.finalize({
+    snapshotDate: "2027-01-01",
+    minWishesPublic: 20,
+    minBucketCount: 5,
+  });
+  assert.equal(pub.status, "published");
+  assert.equal(pub.top10.length, 1);
+  assert.equal(pub.top10[0].id, "salud");
+  assert.ok(!pub.concepts.some((c) => c.id === "broma_ironia"));
+
+  const fallback = buildDeterministicEditorialFallback(pub);
+  assert.equal(fallback.source, "deterministic-fallback");
+  assert.ok(fallback.headline.length > 10);
+  assert.ok(fallback.highlights.length >= 2);
+});
+
+test("Tope maxWishes marca sampled=true sin consumir más deseos del stream", async () => {
+  let yielded = 0;
+  async function* bigStream() {
+    for (let i = 0; i < 50; i++) {
+      yielded++;
+      yield `Deseo válido número ${i}`;
+    }
+  }
+  const decisionsClient = {
+    model: "gemini-decision-2",
+    async evaluate() {
+      return {
+        es_valido: { type: "noul", noul: 0.9, confidence: 0.9 },
+        tipo_deseo: { type: "choice", choice: "salud", confidence: 0.9, probabilities: { salud: 0.9 } },
+        concepto_deseo: { type: "choice", choice: "buena_salud", confidence: 0.9, probabilities: { buena_salud: 0.9 } },
+        emocion: { type: "choice", choice: "esperanza", confidence: 0.9, probabilities: { esperanza: 0.9 } },
+        destinatario: { type: "choice", choice: "generico", confidence: 0.9, probabilities: { generico: 0.9 } },
+        naturaleza: { type: "choice", choice: "emocional", confidence: 0.9, probabilities: { emocional: 0.9 } },
+        es_concreto: { type: "noul", noul: 0.2, confidence: 0.8 },
+        expresa_gratitud: { type: "noul", noul: 0.2, confidence: 0.8 },
+        expresa_superacion: { type: "noul", noul: 0.2, confidence: 0.8 },
+        tiene_humor: { type: "noul", noul: 0.1, confidence: 0.9 },
+      };
+    },
+  };
+  const editorialClient = {
+    model: "gemini-helium",
+    async summarize() {
+      return { headline: "Ok", summary: "Ok resumen", highlights: ["Uno", "Dos"], source: "gemini-helium" };
+    },
+  };
+
+  const record = await runEvaluation({
+    wishStream: bigStream(),
+    decisionsClient,
+    editorialClient,
+    metricsStore: { async upsert() {} },
+    config: { snapshotDate: "2027-01-02", maxWishes: 10, minWishesPublic: 5, minBucketCount: 2, batchSize: 4 },
+  });
+
+  assert.equal(record.sampled, true);
+  assert.equal(record.total_processed, 10);
+  assert.equal(yielded, 11); // 10 procesados + 1 comprobación de existencia de más registros
+});
+
+test("Planificador Europe/Madrid ejecuta hasta el 5 de enero de 2027 inclusive y se detiene después", () => {
+  // 1 ene 2027 02:30 UTC = 03:30 CET Madrid -> siguiente ejecución hoy a las 04:00 CET (03:00 UTC)
+  const beforeRun = computeNextRun({
+    now: new Date("2027-01-01T02:30:00Z"),
+    timeZone: "Europe/Madrid",
+    targetHour: 4,
+    targetMinute: 0,
+    endDate: "2027-01-05",
+  });
+  assert.ok(beforeRun);
+  assert.equal(beforeRun.runDate, "2027-01-01");
+  assert.equal(new Date(beforeRun.runAtMs).toISOString(), "2027-01-01T03:00:00.000Z");
+
+  // 4 ene 2027 10:00 UTC -> siguiente ejecución 5 ene 2027 04:00 CET (inclusive)
+  const lastDay = computeNextRun({
+    now: new Date("2027-01-04T10:00:00Z"),
+    timeZone: "Europe/Madrid",
+    targetHour: 4,
+    targetMinute: 0,
+    endDate: "2027-01-05",
+  });
+  assert.ok(lastDay);
+  assert.equal(lastDay.runDate, "2027-01-05");
+  assert.equal(new Date(lastDay.runAtMs).toISOString(), "2027-01-05T03:00:00.000Z");
+
+  // 5 ene 2027 05:00 UTC (06:00 Madrid, ya pasó la ejecución final del día 5) -> null
+  const afterFinal = computeNextRun({
+    now: new Date("2027-01-05T05:00:00Z"),
+    timeZone: "Europe/Madrid",
+    targetHour: 4,
+    targetMinute: 0,
+    endDate: "2027-01-05",
+  });
+  assert.equal(afterFinal, null);
+
+  assert.equal(isWithinEvaluationWindow("2027-01-05", "2027-01-05"), true);
+  assert.equal(isWithinEvaluationWindow("2027-01-06", "2027-01-05"), false);
+  assert.equal(getLocalDateTimeParts(new Date("2027-01-05T22:30:00Z"), "Europe/Madrid").dateStr, "2027-01-05");
+  assert.equal(getLocalDateTimeParts(new Date("2027-01-05T23:30:00Z"), "Europe/Madrid").dateStr, "2027-01-06");
+});
+
+test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, escapan HTML y respetan CSP sin inline", async (t) => {
+  const rows = new Map();
+  let getCalls = 0;
+
+  const store = metricsStorage(
+    {
+      SUPABASE_URL: "https://example.org",
+      SUPABASE_SECRET_KEY: "sb_secret_test",
+    },
+    async (url, options) => {
+      assert.equal(url.pathname, "/rest/v1/deseos_metricas");
+      if (options.method === "POST") {
+        const rec = JSON.parse(options.body);
+        rows.set(rec.snapshot_date, rec);
+        return new Response(null, { status: 204 });
+      }
+      getCalls++;
+      const eqDate = url.searchParams.get("snapshot_date");
+      if (eqDate) {
+        const found = rows.get(eqDate.slice(3));
+        return Response.json(found ? [found] : []);
+      }
+      return Response.json([...rows.values()]);
+    },
+  );
+
+  await assert.rejects(() => store.getByDate("2027-01-01; DROP TABLE"));
+
+  const sampleRecord = {
+    snapshot_date: "2027-01-02",
+    generated_at: "2027-01-02T03:00:00.000Z",
+    status: "published",
+    total_processed: 55,
+    valid_wishes: 50,
+    sampled: false,
+    decision_model: "gemini-decision-2",
+    editorial_model: "gemini-helium",
+    payload: {
+      schemaVersion: 1,
+      snapshotDate: "2027-01-02",
+      generatedAt: "2027-01-02T03:00:00.000Z",
+      status: "published",
+      minWishesPublic: 20,
+      minBucketCount: 5,
+      totalProcessed: 55,
+      validWishes: 50,
+      discardedWishes: 5,
+      refinedWishes: 3,
+      sampled: false,
+      avgCategoryConfidence: 0.87,
+      avgConceptConfidence: 0.81,
+      top10: [
+        { id: "salud", label: "Salud y bienestar", primaryCount: 25, primaryPct: 50, totalPresenceCount: 32, totalPresencePct: 64 },
+      ],
+      concepts: [
+        { id: "buena_salud", label: "Buena salud", category: "salud", count: 22, pct: 44, tier: 1 },
+      ],
+      emotions: [{ id: "esperanza", label: "Esperanza y optimismo", count: 30, pct: 60 }],
+      recipients: [{ id: "hacia_ti", label: "Hacia ti", count: 28, pct: 56 }],
+      natures: [{ id: "emocional", label: "Emocional y relacional", count: 35, pct: 70 }],
+      intentRates: { concretePct: 40, genericPct: 60, gratitudePct: 34, resiliencePct: 18, humorPct: 12 },
+      editorial: {
+        headline: 'Titular <script>alert(1)</script> seguro',
+        summary: "Resumen editorial seguro.",
+        highlights: ["Hallazgo 1", "Hallazgo 2"],
+        source: "gemini-helium",
+      },
+    },
+  };
+
+  await store.upsert(sampleRecord);
+  const fetched = await store.getByDate("2027-01-02");
+  assert.equal(fetched.valid_wishes, 50);
+
+  const security = createSecurityContext({ RATE_LIMIT_METRICS_GET_1M: "5" });
+  const service = createMetricsService({ metricsDb: store, cacheTtlMs: 60_000 });
+  const origin = "https://lauvadelasuerte.es";
+
+  // POST rechazado -> 405
+  const postRes = await service.handleApiRequest({
+    request: new Request(origin + "/api/deseos-metricas", { method: "POST" }),
+    env: { SECURITY: security },
+    ipKey: "ip-1",
+  });
+  assert.equal(postRes.status, 405);
+
+  // Cross-site Fetch Metadata rechazado -> 403
+  const crossRes = await service.handleApiRequest({
+    request: new Request(origin + "/api/deseos-metricas", {
+      method: "GET",
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    }),
+    env: { SECURITY: security },
+    ipKey: "ip-1",
+  });
+  assert.equal(crossRes.status, 403);
+
+  // Dos GET consecutivos usan la caché en RAM (solo 1 lectura a Supabase)
+  const beforeCalls = getCalls;
+  const ok1 = await service.handleApiRequest({
+    request: new Request(origin + "/api/deseos-metricas", { method: "GET" }),
+    env: { SECURITY: security },
+    ipKey: "ip-1",
+  });
+  assert.equal(ok1.status, 200);
+  const data = await ok1.json();
+  assert.equal(data.latest.validWishes, 50);
+  assert.equal(data.history.length, 1);
+
+  const ok2 = await service.handleApiRequest({
+    request: new Request(origin + "/api/deseos-metricas", { method: "GET" }),
+    env: { SECURITY: security },
+    ipKey: "ip-1",
+  });
+  assert.equal(ok2.status, 200);
+  assert.equal(getCalls - beforeCalls, 1);
+
+  // Inyección SSR escapa HTML malicioso y no introduce scripts ni estilos inline
+  const template = `<!doctype html><html lang="es"><head><script type="application/ld+json">{"dateModified": "2026-12-30"}</script></head><body><section>${SSR_PLACEHOLDER}</section></body></html>`;
+  const ssrHtml = injectAnalyticsSsr(template, data);
+  assert.ok(!ssrHtml.includes("<script>alert(1)</script>"));
+  assert.ok(ssrHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(ssrHtml.includes('"dateModified": "2027-01-02"'));
+  assert.doesNotMatch(ssrHtml, /\sstyle\s*=/i);
+  assert.doesNotMatch(ssrHtml, /\bon[a-z]+\s*=/i);
+
+  // Integración con static.js serveDynamicHtml
+  const dir = await mkdtemp(join(tmpdir(), "uva-ssr-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "deseos-espana-2027"), { recursive: true });
+  await writeFile(join(dir, "index.html"), '<html lang="es"><body>home</body></html>');
+  await writeFile(join(dir, "deseos-espana-2027/index.html"), template);
+
+  const site = await loadSite(dir, "true", "", origin, 0);
+  let status = 0;
+  let headers = {};
+  let body = "";
+  site.serveDynamicHtml(
+    { method: "GET", url: "/deseos-espana-2027/", headers: {} },
+    {
+      writeHead(s, h) {
+        status = s;
+        headers = h;
+        return this;
+      },
+      end(chunk) {
+        body = chunk ? Buffer.from(chunk).toString("utf8") : "";
+      },
+    },
+    "/deseos-espana-2027/index.html",
+    "2027-01-02:1",
+    (html) => injectAnalyticsSsr(html, data),
+  );
+  assert.equal(status, 200);
+  assert.ok(headers["Content-Security-Policy"].includes("style-src 'self'"));
+  assert.ok(body.includes("Salud y bienestar"));
+});

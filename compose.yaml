@@ -1,6 +1,8 @@
 services:
   lauvadelasuerte:
-    build: .
+    build:
+      context: .
+      target: runtime
     restart: unless-stopped
     init: true
     read_only: true
@@ -32,6 +34,7 @@ services:
       SUPABASE_MAX_CONCURRENT: "${SUPABASE_MAX_CONCURRENT:-32}"
       RATE_LIMIT_STATIC_1M: "${RATE_LIMIT_STATIC_1M:-600}"
       RATE_LIMIT_COUNTER_GET_1M: "${RATE_LIMIT_COUNTER_GET_1M:-120}"
+      RATE_LIMIT_METRICS_GET_1M: "${RATE_LIMIT_METRICS_GET_1M:-120}"
       RATE_LIMIT_COUNTER_POST_10M: "${RATE_LIMIT_COUNTER_POST_10M:-10}"
       RATE_LIMIT_COUNTER_POST_24H: "${RATE_LIMIT_COUNTER_POST_24H:-30}"
       RATE_LIMIT_COUNTER_POST_GLOBAL_1M: "${RATE_LIMIT_COUNTER_POST_GLOBAL_1M:-3000}"
@@ -44,3 +47,36 @@ services:
       RATE_LIMIT_CHALLENGE_GLOBAL_1M: "${RATE_LIMIT_CHALLENGE_GLOBAL_1M:-3000}"
     ports:
       - "127.0.0.1:8787:8787"
+
+  evaluador:
+    build:
+      context: .
+      target: evaluator
+    restart: unless-stopped
+    init: true
+    read_only: true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: "1.0"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=320"
+      SUPABASE_URL: "${SUPABASE_URL:?}"
+      SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:?}"
+      WISH_KEY: "${WISH_KEY:?}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:?}"
+      GEMINI_DECISION_MODEL: "${GEMINI_DECISION_MODEL:-gemini-decision-2}"
+      GEMINI_EDITORIAL_MODEL: "${GEMINI_EDITORIAL_MODEL:-gemini-helium}"
+      EVAL_END_DATE: "${EVAL_END_DATE:-2027-01-05}"
+      EVAL_TIMEZONE: "${EVAL_TIMEZONE:-Europe/Madrid}"
+      EVAL_HOUR: "${EVAL_HOUR:-4}"
+      EVAL_MINUTE: "${EVAL_MINUTE:-0}"
+      EVAL_RUN_ON_STARTUP_IF_MISSING: "${EVAL_RUN_ON_STARTUP_IF_MISSING:-true}"
+      EVAL_MIN_WISHES_PUBLIC: "${EVAL_MIN_WISHES_PUBLIC:-20}"
+      EVAL_MIN_BUCKET_COUNT: "${EVAL_MIN_BUCKET_COUNT:-5}"
+      EVAL_CONFIDENCE_THRESHOLD: "${EVAL_CONFIDENCE_THRESHOLD:-0.55}"
+      EVAL_BATCH_SIZE: "${EVAL_BATCH_SIZE:-20}"
+      EVAL_MAX_CONCURRENCY: "${EVAL_MAX_CONCURRENCY:-6}"
+      EVAL_MAX_WISHES: "${EVAL_MAX_WISHES:-50000}"

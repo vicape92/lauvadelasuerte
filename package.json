@@ -7,12 +7,18 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "tsc -p tsconfig.core.json && node --test tests/*.mjs"
+    "eval:start": "node evaluator/index.ts",
+    "eval:once": "node evaluator/index.ts --once",
+    "eval:force": "node evaluator/index.ts --once --force",
+    "test": "tsc -p tsconfig.core.json && tsc -p tsconfig.evaluator.json && node --test tests/*.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.5",
+    "@google/genai": "^3.12.0",
+    "@langchain/core": "^1.5.7",
     "fflate": "^0.8.2",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.13",

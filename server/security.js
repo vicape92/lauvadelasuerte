@@ -550,6 +550,11 @@ export function createSecurityContext(env = process.env, { now = () => Date.now(
       max: parsePositiveInt(env.RATE_LIMIT_COUNTER_GET_1M, 120, { min: 5, max: 10000 }),
       now,
     }),
+    metricsReadIp: createRateLimiter({
+      windowMs: 60 * 1000,
+      max: parsePositiveInt(env.RATE_LIMIT_METRICS_GET_1M, 120, { min: 5, max: 10000 }),
+      now,
+    }),
     counterWriteIp: createRateLimiter({
       windowMs: 10 * 60 * 1000,
       max: parsePositiveInt(env.RATE_LIMIT_COUNTER_POST_10M, 10, { min: 1, max: 1000 }),

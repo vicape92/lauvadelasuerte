@@ -468,3 +468,428 @@ h3 {
 .category-block[hidden] {
   display: none;
 }
+
+/* --- Análisis diario de deseos 2027 --- */
+
+.metrics-collecting {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: clamp(20px, 3vw, 30px);
+  box-shadow: var(--shadow);
+  margin: 24px 0;
+}
+
+.metrics-collecting h2 {
+  margin-top: 4px;
+}
+
+.collecting-progress {
+  margin: 18px 0 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.metrics-meta-note,
+.metrics-sub {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.metrics-editorial {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, #f5eeff 100%);
+  border-color: #d9c5fa;
+}
+
+.metrics-editorial h2 {
+  margin-top: 4px;
+}
+
+.metrics-editorial-lead {
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink);
+  margin: 0 0 16px;
+}
+
+.editorial-highlights {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.editorial-highlights li {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.ranking-item {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.ranking-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.ranking-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--purple);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-label {
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.ranking-pcts {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-pcts strong {
+  color: var(--purple);
+}
+
+.ranking-bars {
+  display: grid;
+  gap: 5px;
+}
+
+/* Native <progress> styled per Modern Web Guidance (separate vendor pseudo-elements, zero inline styles) */
+progress.metric-bar {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  display: block;
+  inline-size: 100%;
+  block-size: 10px;
+  --progress-bar-radius: 999px;
+  --progress-bar-track: #ece2fb;
+  --progress-bar-fill: var(--purple);
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  box-shadow: inset 0 1px 2px rgba(36, 25, 55, 0.08);
+}
+
+progress.metric-bar-secondary {
+  block-size: 6px;
+  --progress-bar-fill: #b48ef7;
+}
+
+progress.metric-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.metric-bar::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+}
+
+progress.metric-bar::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+}
+
+.concept-cloud {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.concept-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.concept-pill small {
+  font-size: 0.78em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.concept-tier-1 {
+  padding: 10px 18px;
+  font-size: 17px;
+  background: var(--purple);
+  color: #fff;
+  border-color: var(--purple);
+}
+
+.concept-tier-1 small {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.concept-tier-2 {
+  padding: 8px 15px;
+  font-size: 15px;
+  background: #ede1ff;
+  border-color: #cfb4fb;
+  color: #3e1984;
+}
+
+.concept-tier-3 {
+  padding: 7px 13px;
+  font-size: 14px;
+}
+
+.concept-tier-4 {
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.radiografia-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.radiografia-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+}
+
+.radiografia-card h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+.dist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.dist-item {
+  display: grid;
+  gap: 5px;
+}
+
+.metric-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.metric-row-head strong {
+  color: var(--purple);
+  font-variant-numeric: tabular-nums;
+}
+
+.intent-kpis {
+  margin-top: 20px;
+}
+
+/* Responsive table per Modern Web Guidance (sticky headers + @container stacked cards) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(460px, 75vh);
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.table-wrapper:focus-visible {
+  outline: 2px solid #9255f5;
+  outline-offset: 2px;
+}
+
+.evolution-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  --label-2: "Deseos válidos";
+  --label-3: "Temática líder";
+  --label-4: "Emoción dominante";
+  --label-5: "Deseos concretos";
+}
+
+.evolution-table caption {
+  text-align: start;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 12px 16px 8px;
+  font-weight: 600;
+}
+
+.evolution-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.evolution-table th,
+.evolution-table td {
+  padding: 11px 14px;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.evolution-table thead th {
+  background: #f3ebff;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.evolution-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--surface);
+  font-weight: 800;
+  color: var(--purple);
+}
+
+.evolution-table tbody td {
+  font-variant-numeric: tabular-nums;
+}
+
+@container (width < 600px) {
+  .evolution-table,
+  .evolution-table thead,
+  .evolution-table tbody,
+  .evolution-table tr,
+  .evolution-table th,
+  .evolution-table td {
+    display: block;
+    white-space: normal;
+  }
+
+  .evolution-table thead {
+    display: none;
+  }
+
+  .evolution-table tbody tr {
+    margin: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .evolution-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #f3ebff;
+  }
+
+  .evolution-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .evolution-table td:nth-child(2)::before {
+    content: var(--label-2) ": ";
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .evolution-table td:nth-child(3)::before {
+    content: var(--label-3) ": ";
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .evolution-table td:nth-child(4)::before {
+    content: var(--label-4) ": ";
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .evolution-table td:nth-child(5)::before {
+    content: var(--label-5) ": ";
+    font-weight: 700;
+    color: var(--muted);
+  }
+}
+
+.transparency-seal {
+  background: var(--surface-soft);
+}
+
+.transparency-seal h3 {
+  margin-bottom: 14px;
+}
+
+.seal-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 18px;
+}
+
+.seal-grid dt {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.seal-grid dd {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.seal-grid dd small {
+  font-weight: 500;
+  color: var(--muted);
+}
+
