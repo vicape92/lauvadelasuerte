@@ -42,8 +42,6 @@ const LONG_CACHE_EXTS = new Set([
   ".svg",
   ".ico",
   ".webmanifest",
-  ".css",
-  ".js",
 ]);
 
 const ORIGIN_REWRITE_EXTS = new Set([".html", ".xml", ".txt"]);
