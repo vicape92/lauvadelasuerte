@@ -15,6 +15,7 @@ export interface PublicMetricsSnapshot {
   readonly editorial?: {
     readonly headline?: string;
     readonly summary?: string;
+    readonly generatedAt?: string;
   } | null;
 }
 
@@ -34,6 +35,7 @@ export type LandingPreviewModel =
       readonly status: "published";
       readonly validWishes: number;
       readonly generatedAt: string;
+      readonly editorialGeneratedAt: string;
       readonly headline: string;
       readonly top3: readonly LandingTopWish[];
     };
@@ -95,10 +97,17 @@ export function selectLandingPreview(
       ? `Así empezamos 2027 en España: poniendo por delante ${top3[0].label.toLowerCase()}.`
       : "Así empezamos 2027 en España: con ganas de cuidar lo que de verdad importa.");
 
+  const generatedAt = typeof latest.generatedAt === "string" ? latest.generatedAt : "";
+  const editorialGeneratedAt =
+    typeof latest.editorial?.generatedAt === "string" && latest.editorial.generatedAt
+      ? latest.editorial.generatedAt
+      : generatedAt;
+
   return {
     status: "published",
     validWishes: safeInt(latest.validWishes, 0),
-    generatedAt: typeof latest.generatedAt === "string" ? latest.generatedAt : "",
+    generatedAt,
+    editorialGeneratedAt,
     headline,
     top3,
   };
@@ -188,14 +197,14 @@ export function renderLandingMetricsDom(
       node("div", { class: "pulse-top" }, [
         node("span", { class: "pulse-live-badge pulse-live-badge-soft" }, [
           node("span", { class: "pulse-live-dot", "aria-hidden": "true" }),
-          "Estudio colectivo automático · Cada 3 h",
+          "Estudio colectivo en directo",
         ]),
         node("span", { class: "pulse-sample-chip" }, ["100 % anónimo y voluntario"]),
       ]),
       node("div", { class: "section-head pulse-head" }, [
         node("h2", { id: "pulse-title" }, ["Lo que España está deseando para 2027"]),
         node("p", { class: "section-lead" }, [
-          "Cada 3 horas analizamos de forma automática y sin nombres los deseos voluntarios compartidos con la uva para retratar cómo empezamos el año.",
+          "Analizamos en tiempo real y sin nombres cada deseo voluntario compartido con la uva, y renovamos la lectura editorial cada 3 horas.",
         ]),
       ]),
       node("div", { class: "pulse-collecting-card" }, collectingChildren),
@@ -213,13 +222,15 @@ export function renderLandingMetricsDom(
     return;
   }
 
-  const updatedLabel = fmtTsMadrid(model.generatedAt);
+  const editorialUpdatedLabel = fmtTsMadrid(model.editorialGeneratedAt || model.generatedAt);
   const quoteMetaChildren: (Node | string)[] = [
-    node("span", {}, ["✦ Lectura del evaluador"]),
+    node("span", {}, ["✦ Lectura del evaluador · Cada 3 h"]),
   ];
-  if (updatedLabel) {
+  if (editorialUpdatedLabel) {
     quoteMetaChildren.push(
-      node("time", { datetime: model.generatedAt }, [`Actualizado ${updatedLabel}`]),
+      node("time", { datetime: model.editorialGeneratedAt || model.generatedAt }, [
+        `Actualizado ${editorialUpdatedLabel}`,
+      ]),
     );
   }
 
@@ -227,17 +238,17 @@ export function renderLandingMetricsDom(
     node("div", { class: "pulse-top" }, [
       node("span", { class: "pulse-live-badge" }, [
         node("span", { class: "pulse-live-dot", "aria-hidden": "true" }),
-        "En directo · Estudio colectivo automático",
+        "En directo · Métricas en tiempo real",
       ]),
       node("span", { class: "pulse-sample-chip" }, [
         node("strong", {}, [fmtInt(model.validWishes)]),
-        " deseos analizados · Cada 3 h",
+        " deseos analizados",
       ]),
     ]),
     node("div", { class: "section-head pulse-head" }, [
       node("h2", { id: "pulse-title" }, ["Lo que España está deseando para 2027"]),
       node("p", { class: "section-lead" }, [
-        "Cada 3 horas analizamos de forma automática y 100 % anónima los deseos voluntarios compartidos con la uva.",
+        "Los datos evolucionan en directo con cada deseo voluntario y la lectura editorial se renueva cada 3 horas.",
       ]),
     ]),
     node("figure", { class: "pulse-quote-card" }, [

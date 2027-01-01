@@ -121,8 +121,10 @@ test("Cifra en el VPS, autentica cada registro y permite la retirada", async () 
   const [row] = rows.values();
   assert.match(row.withdrawal_hash, /^[a-f0-9]{64}$/);
   assert.ok(!JSON.stringify(row).includes("feliz"));
+  assert.equal(db.decryptRow(row), "Año feliz 🍇");
   assert.deepEqual(await Array.fromAsync(db.messages()), ["Año feliz 🍇"]);
   row.ciphertext = (row.ciphertext[0] === "A" ? "B" : "A") + row.ciphertext.slice(1);
+  assert.throws(() => db.decryptRow(row));
   await assert.rejects(Array.fromAsync(db.messages()));
   assert.equal(await send(undefined, db, origin, headers, "false", "DELETE"), 204);
   assert.equal(rows.size, 0);

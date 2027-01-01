@@ -157,7 +157,7 @@
             el("p", {}, [
               "Para proteger el anonimato de cada participante, el retrato colectivo se desbloquea automáticamente al superar los ",
               el("strong", {}, [`${fmtInt(minNeeded)} deseos compartidos`]),
-              " y se actualiza cada 3 horas hasta el 5 de enero.",
+              ": las métricas evolucionan en directo y la lectura editorial se renueva cada 3 horas hasta el 5 de enero.",
             ]),
             el("div", { class: "collecting-progress" }, [
               el("div", { class: "metric-row-head" }, [
@@ -181,13 +181,14 @@
       }
 
       const updatedLabel = fmtTsMadrid(latest.generatedAt);
+      const editorialUpdatedLabel = fmtTsMadrid(latest.editorial?.generatedAt || latest.generatedAt);
 
       if (latest.editorial) {
         const editorialChildren = [
           el("div", { class: "editorial-hero-top" }, [
             el("span", { class: "live-badge" }, [
               el("span", { class: "live-dot", "aria-hidden": "true" }),
-              ` En directo · Actualizado ${updatedLabel}`,
+              ` En directo · Lectura ${editorialUpdatedLabel || updatedLabel}`,
             ]),
             el("span", { class: "editorial-sample-chip" }, [
               `${fmtInt(latest.validWishes)} deseos analizados`,
@@ -413,9 +414,9 @@
         el("p", { class: "live-footnote" }, [
           "Estudio vivo y 100 % anónimo con ",
           el("strong", {}, [`${fmtInt(latest.validWishes)} deseos`]),
-          " · Última actualización: ",
-          el("time", { datetime: latest.generatedAt || "" }, [`${updatedLabel} (hora de Madrid)`]),
-          " · Se renueva automáticamente cada 3 horas hasta el 5 de enero.",
+          " · Métricas en directo (",
+          el("time", { datetime: latest.generatedAt || "" }, [`${updatedLabel} hora de Madrid`]),
+          ") · La lectura editorial se renueva cada 3 horas hasta el 5 de enero.",
         ]),
       );
 

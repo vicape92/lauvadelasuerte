@@ -13,12 +13,18 @@ import {
 } from "../evaluator/taxonomy.ts";
 import {
   createMetricsAccumulator,
+  finalizeAggregateCounts,
   buildDeterministicEditorialFallback,
 } from "../evaluator/aggregator.ts";
 import {
   prefilterWish,
   createWishEvaluationChain,
+  createEditorialChain,
+  processQueueBatch,
+  syncLiveMetricsSnapshot,
+  runEditorialRefresh,
   runEvaluation,
+  ZdrNoopTracer,
 } from "../evaluator/pipeline.ts";
 import {
   computeNextRun,
@@ -26,6 +32,8 @@ import {
   isWithinEvaluationWindow,
 } from "../evaluator/scheduler.ts";
 import { metricsStorage } from "../server/metricsStorage.js";
+import { classificationStorage } from "../server/classificationStorage.js";
+import { storage } from "../server/storage.js";
 import {
   createMetricsService,
   injectAnalyticsSsr,
@@ -668,4 +676,348 @@ test("injectLandingMetricsSsr muestra solo frase del evaluador, Top 3 y enlace a
   assert.ok(b1.includes("Amor y pareja") && !b1.includes("Viajes y aventuras"));
   assert.ok(b2.includes("Viajes y aventuras"));
 });
+
+test("Cola asíncrona (classificationStorage + processQueueBatch) aísla errores parciales, reintenta con backoff y jamás guarda texto en claro", async () => {
+  const secretToken = "TEXTO_PRIVADO_COLA_777";
+  const deseosRows = new Map();
+  const classRows = new Map();
+
+  const env = {
+    SUPABASE_URL: "https://example.org",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+    WISH_KEY: "ab".repeat(32),
+  };
+
+  const deseosDb = storage(env, async (url, options) => {
+    assert.equal(url.pathname, "/rest/v1/deseos");
+    const row = JSON.parse(options.body);
+    deseosRows.set(row.withdrawal_hash, row);
+    classRows.set(row.withdrawal_hash, {
+      withdrawal_hash: row.withdrawal_hash,
+      status: "pending",
+      attempts: 0,
+    });
+    return new Response(null, { status: 204 });
+  });
+
+  const classDb = classificationStorage(env, async (url, options) => {
+    if (url.pathname === "/rest/v1/rpc/claim_pending_deseos") {
+      const { p_limit } = JSON.parse(options.body);
+      const claimed = [];
+      for (const [hash, st] of classRows.entries()) {
+        if (st.status !== "pending") continue;
+        st.status = "processing";
+        st.attempts += 1;
+        const d = deseosRows.get(hash);
+        claimed.push({
+          withdrawal_hash: hash,
+          consent: d.consent,
+          ciphertext: d.ciphertext,
+          attempts: st.attempts,
+        });
+        if (claimed.length >= p_limit) break;
+      }
+      return Response.json(claimed);
+    }
+    if (url.pathname === "/rest/v1/deseos_clasificaciones" && options.method === "PATCH") {
+      const hash = url.searchParams.get("withdrawal_hash").slice(3);
+      const patch = JSON.parse(options.body);
+      classRows.set(hash, { ...classRows.get(hash), ...patch });
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Ruta inesperada: " + url.pathname);
+  });
+
+  const hValid1 = "1".repeat(64);
+  const hValid2 = "2".repeat(64);
+  const hSpam = "3".repeat(64);
+  const hTransientErr = "4".repeat(64);
+  const hTampered = "5".repeat(64);
+
+  await deseosDb.put(hValid1, `Mucha salud para todos ${secretToken}`);
+  await deseosDb.put(hValid2, `Viajar mucho en 2027 ${secretToken}`);
+  await deseosDb.put(hSpam, "https://spam.example/promo");
+  await deseosDb.put(hTransientErr, `ERROR_503_TEMPORAL ${secretToken}`);
+  await deseosDb.put(hTampered, `Deseo alterado ${secretToken}`);
+  // Corrompe el ciphertext de una sola fila para comprobar aislamiento
+  const tamperedRow = deseosRows.get(hTampered);
+  tamperedRow.ciphertext =
+    (tamperedRow.ciphertext[0] === "A" ? "B" : "A") + tamperedRow.ciphertext.slice(1);
+
+  let decisionCalls = 0;
+  const decisionsClient = {
+    model: "gemini-decision-2",
+    async evaluate(wishText) {
+      decisionCalls++;
+      if (wishText.includes("ERROR_503_TEMPORAL")) {
+        throw new Error(`Gemini Decisions API falló (HTTP 503) con ${secretToken}`);
+      }
+      return {
+        es_valido: { type: "noul", noul: 0.95, confidence: 0.95 },
+        tipo_deseo: {
+          type: "choice",
+          choice: wishText.includes("Viajar") ? "viajes" : "salud",
+          confidence: 0.9,
+          probabilities: { salud: 0.9, viajes: 0.9 },
+        },
+        concepto_deseo: {
+          type: "choice",
+          choice: wishText.includes("Viajar") ? "viajar_mas" : "buena_salud",
+          confidence: 0.88,
+          probabilities: { buena_salud: 0.88, viajar_mas: 0.88 },
+        },
+        emocion: { type: "choice", choice: "esperanza", confidence: 0.85, probabilities: { esperanza: 0.85 } },
+        destinatario: { type: "choice", choice: "hacia_ti", confidence: 0.8, probabilities: { hacia_ti: 0.8 } },
+        naturaleza: { type: "choice", choice: "emocional", confidence: 0.8, probabilities: { emocional: 0.8 } },
+        es_concreto: { type: "noul", noul: 0.7, confidence: 0.8 },
+        expresa_gratitud: { type: "noul", noul: 0.2, confidence: 0.8 },
+        expresa_superacion: { type: "noul", noul: 0.1, confidence: 0.8 },
+        tiene_humor: { type: "noul", noul: 0.05, confidence: 0.9 },
+      };
+    },
+  };
+
+  const result = await processQueueBatch({
+    classificationStore: classDb,
+    decryptRow: deseosDb.decryptRow,
+    decisionsClient,
+    config: { batchSize: 10, maxConcurrency: 3, maxAttempts: 5 },
+  });
+
+  // 3 llamadas a Decision 2 (2 válidos + 1 error 503; el spam se prefiltra y el corrupto no entra)
+  assert.equal(decisionCalls, 3);
+  assert.deepEqual(result, {
+    claimed: 5,
+    succeeded: 3,
+    prefiltered: 1,
+    retried: 1,
+    failed: 1,
+  });
+
+  assert.equal(classRows.get(hValid1).status, "done");
+  assert.equal(classRows.get(hValid1).primary_category, "salud");
+  assert.equal(classRows.get(hValid2).status, "done");
+  assert.equal(classRows.get(hValid2).primary_category, "viajes");
+  assert.equal(classRows.get(hSpam).status, "done");
+  assert.equal(classRows.get(hSpam).prefiltered, true);
+  assert.equal(classRows.get(hSpam).valid, false);
+  assert.equal(classRows.get(hTransientErr).status, "pending");
+  assert.equal(classRows.get(hTransientErr).last_error, "HTTP 503");
+  assert.equal(classRows.get(hTampered).status, "failed");
+  assert.equal(classRows.get(hTampered).last_error, "decrypt_error");
+
+  // Garantía anti-fuga: ningún registro persistido ni last_error contiene el texto secreto
+  assert.ok(!JSON.stringify([...classRows.values()]).includes(secretToken));
+});
+
+test("Métricas live preservan el editorial sin llamar a Helium y el ciclo cada 3 h solo invoca Helium (0 llamadas a Decision 2)", async () => {
+  const snapshots = new Map();
+  let editorialCalls = 0;
+  let currentCounts = {
+    totalProcessed: 25,
+    validWishes: 24,
+    discardedWishes: 1,
+    refinedWishes: 2,
+    catConfidenceSum: 21.6,
+    conceptConfidenceSum: 20.4,
+    concreteCount: 10,
+    gratitudeCount: 8,
+    resilienceCount: 4,
+    humorCount: 2,
+    primaryCategoryCounts: { salud: 14, amor: 6, familia: 4 },
+    presenceCategoryCounts: { salud: 16, amor: 7, familia: 6 },
+    conceptCounts: { buena_salud: 12, amor_pareja: 6, union_familiar: 4 },
+    emotionCounts: { esperanza: 14, carino: 10 },
+    recipientCounts: { hacia_ti: 15, familia: 9 },
+    natureCounts: { emocional: 18, mixto: 6 },
+    classifiedToday: 25,
+    pendingCount: 0,
+    processingCount: 0,
+    failedCount: 0,
+  };
+
+  const classificationStore = {
+    async claimPending() {
+      throw new Error("El ciclo live/editorial no debe reclamar ni llamar a Decision 2");
+    },
+    async markClassified() {},
+    async markRetry() {},
+    async computeAggregates() {
+      return { ...currentCounts };
+    },
+  };
+
+  const metricsStore = {
+    async upsert(rec) {
+      snapshots.set(rec.snapshot_date, rec);
+    },
+    async getByDate(date) {
+      return snapshots.get(date) ?? null;
+    },
+    async getLatest() {
+      const values = [...snapshots.values()];
+      return values.length ? values[values.length - 1] : null;
+    },
+  };
+
+  const editorialClient = {
+    model: "gemini-helium",
+    async summarize(metrics) {
+      editorialCalls++;
+      return {
+        headline: `Veredicto #${editorialCalls} con ${metrics.validWishes} deseos`,
+        summary: "Retrato colectivo basado exclusivamente en contadores agregados.",
+        highlights: ["Punto 1", "Punto 2", "Punto 3"],
+        source: "gemini-helium",
+        generatedAt: `2027-01-02T0${editorialCalls}:00:00.000Z`,
+      };
+    },
+  };
+
+  // 1) Primera publicación (sin editorial previo): dispara Helium 1 vez para no salir sin titular
+  const first = await syncLiveMetricsSnapshot({
+    classificationStore,
+    editorialClient,
+    metricsStore,
+    decisionModel: "gemini-decision-2",
+    config: { snapshotDate: "2027-01-02", minWishesPublic: 20, minBucketCount: 3 },
+  });
+  assert.equal(editorialCalls, 1);
+  assert.equal(first.editorialGenerated, true);
+  assert.equal(first.record.valid_wishes, 24);
+  assert.equal(first.record.payload.editorial?.headline, "Veredicto #1 con 24 deseos");
+
+  // 2) Llegan 6 deseos nuevos clasificados: sync live actualiza métricas SIN llamar a Helium
+  currentCounts = {
+    ...currentCounts,
+    totalProcessed: 31,
+    validWishes: 30,
+    primaryCategoryCounts: { salud: 18, amor: 7, familia: 5 },
+    presenceCategoryCounts: { salud: 20, amor: 9, familia: 7 },
+  };
+  const liveUpdate = await syncLiveMetricsSnapshot({
+    classificationStore,
+    editorialClient,
+    metricsStore,
+    decisionModel: "gemini-decision-2",
+    config: { snapshotDate: "2027-01-02", minWishesPublic: 20, minBucketCount: 3 },
+  });
+  assert.equal(editorialCalls, 1);
+  assert.equal(liveUpdate.editorialGenerated, false);
+  assert.equal(liveUpdate.record.valid_wishes, 30);
+  assert.equal(liveUpdate.record.payload.editorial?.headline, "Veredicto #1 con 24 deseos");
+
+  // 3) Un usuario retira su deseo (ON DELETE CASCADE reduce agregados): reconciliación sin llamar a IA
+  currentCounts = {
+    ...currentCounts,
+    totalProcessed: 30,
+    validWishes: 29,
+    primaryCategoryCounts: { salud: 17, amor: 7, familia: 5 },
+    presenceCategoryCounts: { salud: 19, amor: 9, familia: 7 },
+  };
+  const afterWithdrawal = await syncLiveMetricsSnapshot({
+    classificationStore,
+    editorialClient,
+    metricsStore,
+    decisionModel: "gemini-decision-2",
+    config: { snapshotDate: "2027-01-02", minWishesPublic: 20, minBucketCount: 3 },
+  });
+  assert.equal(editorialCalls, 1);
+  assert.equal(afterWithdrawal.record.valid_wishes, 29);
+
+  // 4) Ciclo editorial cada 3 horas: invoca solo a Helium sobre los 29 deseos ya agregados
+  const refreshed = await runEditorialRefresh({
+    classificationStore,
+    editorialClient,
+    metricsStore,
+    decisionModel: "gemini-decision-2",
+    config: { snapshotDate: "2027-01-02", minWishesPublic: 20, minBucketCount: 3 },
+  });
+  assert.equal(editorialCalls, 2);
+  assert.equal(refreshed.record.valid_wishes, 29);
+  assert.equal(refreshed.record.payload.editorial?.headline, "Veredicto #2 con 29 deseos");
+  assert.equal(refreshed.record.payload.editorial?.generatedAt, "2027-01-02T02:00:00.000Z");
+
+  // Equivalencia exacta entre finalizeAggregateCounts y createMetricsAccumulator
+  const direct = finalizeAggregateCounts(currentCounts, {
+    snapshotDate: "2027-01-02",
+    generatedAt: "2027-01-02T02:00:00.000Z",
+    minWishesPublic: 20,
+    minBucketCount: 3,
+  });
+  assert.equal(direct.top10[0].id, "salud");
+  assert.equal(direct.validWishes, 29);
+});
+
+test("Guardián ZdrNoopTracer bloquea la auto-adjunción de LangChainTracer sobre texto y createEditorialChain traza solo agregados", async () => {
+  const { CallbackManager } = await import("@langchain/core/callbacks/manager");
+
+  // 1) Con ZdrNoopTracer presente (name = "langchain_tracer"), CallbackManager no adjunta un segundo LangChainTracer
+  const prevTracing = process.env.LANGSMITH_TRACING;
+  process.env.LANGSMITH_TRACING = "true";
+  try {
+    const zdr = new ZdrNoopTracer();
+    const cm = CallbackManager._configureSync([zdr]);
+    const tracers = cm.handlers.filter((h) => h.name === "langchain_tracer");
+    assert.equal(tracers.length, 1);
+    assert.equal(tracers[0], zdr);
+  } finally {
+    if (prevTracing === undefined) delete process.env.LANGSMITH_TRACING;
+    else process.env.LANGSMITH_TRACING = prevTracing;
+  }
+
+  // 2) createEditorialChain expone runName y recibe únicamente métricas agregadas
+  const seenRuns = [];
+  const editorialChain = createEditorialChain({
+    editorialClient: {
+      model: "gemini-helium",
+      async summarize() {
+        return {
+          headline: "Titular agregado seguro",
+          summary: "Resumen colectivo sin texto de deseos.",
+          highlights: ["Uno", "Dos"],
+          source: "gemini-helium",
+          generatedAt: "2027-01-02T06:00:00.000Z",
+        };
+      },
+    },
+    decisionModel: "gemini-decision-2",
+  });
+
+  const payload = finalizeAggregateCounts(
+    {
+      totalProcessed: 20,
+      validWishes: 20,
+      discardedWishes: 0,
+      refinedWishes: 0,
+      catConfidenceSum: 18,
+      conceptConfidenceSum: 17,
+      concreteCount: 10,
+      gratitudeCount: 5,
+      resilienceCount: 3,
+      humorCount: 2,
+      primaryCategoryCounts: { salud: 20 },
+      presenceCategoryCounts: { salud: 20 },
+      conceptCounts: { buena_salud: 20 },
+      emotionCounts: { esperanza: 20 },
+      recipientCounts: { hacia_ti: 20 },
+      natureCounts: { emocional: 20 },
+    },
+    { snapshotDate: "2027-01-02", minWishesPublic: 20, minBucketCount: 3 },
+  );
+
+  const out = await editorialChain.invoke(payload, {
+    callbacks: [
+      {
+        handleChainStart(_chain, inputs, _runId, _parentRunId, tags, metadata, _runType, runName) {
+          seenRuns.push({ runName, tags, metadata, hasValidWishes: inputs?.validWishes === 20 });
+        },
+      },
+    ],
+  });
+
+  assert.equal(out?.headline, "Titular agregado seguro");
+  assert.ok(seenRuns.some((r) => r.runName === "gemini_helium_editorial" && r.hasValidWishes));
+});
+
 

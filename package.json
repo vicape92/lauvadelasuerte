@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "eval:start": "node evaluator/index.ts",
     "eval:once": "node evaluator/index.ts --once",
+    "eval:queue": "node evaluator/index.ts --queue-once",
+    "eval:editorial": "node evaluator/index.ts --editorial-once",
     "eval:force": "node evaluator/index.ts --once --force",
     "test": "tsc -p tsconfig.core.json && tsc -p tsconfig.evaluator.json && node --test tests/*.mjs"
   },

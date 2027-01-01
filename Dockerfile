@@ -21,6 +21,7 @@ COPY --from=evaluator-deps --chown=65532:65532 /app/node_modules ./node_modules
 COPY --from=build --chown=65532:65532 /app/evaluator ./evaluator
 COPY --from=build --chown=65532:65532 /app/server/storage.js ./server/storage.js
 COPY --from=build --chown=65532:65532 /app/server/metricsStorage.js ./server/metricsStorage.js
+COPY --from=build --chown=65532:65532 /app/server/classificationStorage.js ./server/classificationStorage.js
 COPY --from=build --chown=65532:65532 /app/package.json ./
 USER 65532:65532
 CMD ["evaluator/index.ts"]

@@ -244,11 +244,19 @@ export function createGoogleAIClients({
 
         const rawText = (response.text ?? "").trim();
         const parsed = EditorialOutputSchema.parse(JSON.parse(rawText));
+        if (
+          parsed.headline.includes("%") ||
+          parsed.summary.includes("%") ||
+          parsed.highlights.some((h) => h.includes("%"))
+        ) {
+          console.warn("[evaluador] Aviso de calidad Helium: el texto editorial incluyó símbolo '%'.");
+        }
         return {
           headline: parsed.headline,
           summary: parsed.summary,
           highlights: parsed.highlights,
           source: "gemini-helium",
+          generatedAt: new Date().toISOString(),
         };
       } catch (error) {
         console.warn(

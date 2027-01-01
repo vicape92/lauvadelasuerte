@@ -135,7 +135,7 @@ export function renderAnalyticsSectionHtml(bundle) {
       `<article class="metrics-collecting" aria-live="polite">`,
       `  <span class="eyebrow">✦ Recopilación en marcha</span>`,
       `  <h2>Primeros deseos llegando de toda España</h2>`,
-      `  <p>Para proteger el anonimato de cada participante, el retrato colectivo se desbloquea automáticamente al superar los <strong>${formatInt(minNeeded)} deseos compartidos</strong> y se actualiza cada 3 horas hasta el 5 de enero.</p>`,
+      `  <p>Para proteger el anonimato de cada participante, el retrato colectivo se desbloquea automáticamente al superar los <strong>${formatInt(minNeeded)} deseos compartidos</strong>: las métricas evolucionan en directo y la lectura editorial se renueva cada 3 horas hasta el 5 de enero.</p>`,
       `  <div class="collecting-progress">`,
       `    <div class="metric-row-head"><span>Camino a la primera publicación</span><strong>${formatInt(validWishes)} / ${formatInt(minNeeded)} deseos</strong></div>`,
       `    <progress class="metric-bar" max="100" value="${pctDone}" aria-label="Progreso hacia la primera publicación"></progress>`,
@@ -147,12 +147,13 @@ export function renderAnalyticsSectionHtml(bundle) {
 
   const updatedLabel = formatTimestampMadrid(latest.generatedAt);
   const editorial = latest.editorial;
+  const editorialUpdatedLabel = formatTimestampMadrid(editorial?.generatedAt ?? latest.generatedAt);
 
   const editorialBlock = editorial
     ? [
         `<article class="metrics-editorial-hero" aria-labelledby="resumen-diario">`,
         `  <div class="editorial-hero-top">`,
-        `    <span class="live-badge"><span class="live-dot" aria-hidden="true"></span> En directo · Actualizado ${escapeHtml(updatedLabel)}</span>`,
+        `    <span class="live-badge"><span class="live-dot" aria-hidden="true"></span> En directo · Lectura ${escapeHtml(editorialUpdatedLabel || updatedLabel)}</span>`,
         `    <span class="editorial-sample-chip">${formatInt(latest.validWishes)} deseos analizados</span>`,
         `  </div>`,
         `  <h2 id="resumen-diario">${escapeHtml(editorial.headline)}</h2>`,
@@ -326,7 +327,7 @@ export function renderAnalyticsSectionHtml(bundle) {
 
   const liveFooterNote = [
     `<p class="live-footnote">`,
-    `  Estudio vivo y 100 % anónimo con <strong>${formatInt(latest.validWishes)} deseos</strong> · Última actualización: <time datetime="${escapeHtml(latest.generatedAt)}">${escapeHtml(updatedLabel)} (hora de Madrid)</time> · Se renueva automáticamente cada 3 horas hasta el 5 de enero.`,
+    `  Estudio vivo y 100 % anónimo con <strong>${formatInt(latest.validWishes)} deseos</strong> · Métricas en directo (<time datetime="${escapeHtml(latest.generatedAt)}">${escapeHtml(updatedLabel)} hora de Madrid</time>) · La lectura editorial se renueva cada 3 horas hasta el 5 de enero.`,
     `</p>`,
   ].join("\n");
 
@@ -373,12 +374,12 @@ export function renderLandingMetricsHtml(bundle) {
 
     return [
       `<div class="pulse-top">`,
-      `  <span class="pulse-live-badge pulse-live-badge-soft"><span class="pulse-live-dot" aria-hidden="true"></span>Estudio colectivo automático · Cada 3 h</span>`,
+      `  <span class="pulse-live-badge pulse-live-badge-soft"><span class="pulse-live-dot" aria-hidden="true"></span>Estudio colectivo en directo</span>`,
       `  <span class="pulse-sample-chip">100 % anónimo y voluntario</span>`,
       `</div>`,
       `<div class="section-head pulse-head">`,
       `  <h2 id="pulse-title">Lo que España está deseando para 2027</h2>`,
-      `  <p class="section-lead">Cada 3 horas analizamos de forma automática y sin nombres los deseos voluntarios compartidos con la uva para retratar cómo empezamos el año.</p>`,
+      `  <p class="section-lead">Analizamos en tiempo real y sin nombres cada deseo voluntario compartido con la uva, y renovamos la lectura editorial cada 3 horas.</p>`,
       `</div>`,
       `<div class="pulse-collecting-card">`,
       `  <p class="pulse-collecting-copy">Para proteger el anonimato, la lectura del evaluador y los 3 deseos principales se muestran automáticamente al superar los <strong>${formatInt(minNeeded)} deseos compartidos</strong>.</p>`,
@@ -400,7 +401,8 @@ export function renderLandingMetricsHtml(bundle) {
       .join("\n");
   }
 
-  const updatedLabel = formatTimestampMadrid(latest.generatedAt);
+  const editorialTs = latest.editorial?.generatedAt || latest.generatedAt;
+  const editorialUpdatedLabel = formatTimestampMadrid(editorialTs);
   const top3 = Array.isArray(latest.top10) ? latest.top10.slice(0, 3) : [];
   const headline =
     latest.editorial?.headline?.trim() ||
@@ -428,22 +430,22 @@ export function renderLandingMetricsHtml(bundle) {
     })
     .join("\n");
 
-  const updatedMeta = updatedLabel
-    ? `    <time datetime="${escapeHtml(latest.generatedAt)}">Actualizado ${escapeHtml(updatedLabel)}</time>`
+  const updatedMeta = editorialUpdatedLabel
+    ? `    <time datetime="${escapeHtml(editorialTs)}">Actualizado ${escapeHtml(editorialUpdatedLabel)}</time>`
     : "";
 
   return [
     `<div class="pulse-top">`,
-    `  <span class="pulse-live-badge"><span class="pulse-live-dot" aria-hidden="true"></span>En directo · Estudio colectivo automático</span>`,
-    `  <span class="pulse-sample-chip"><strong>${formatInt(latest.validWishes)}</strong> deseos analizados · Cada 3 h</span>`,
+    `  <span class="pulse-live-badge"><span class="pulse-live-dot" aria-hidden="true"></span>En directo · Métricas en tiempo real</span>`,
+    `  <span class="pulse-sample-chip"><strong>${formatInt(latest.validWishes)}</strong> deseos analizados</span>`,
     `</div>`,
     `<div class="section-head pulse-head">`,
     `  <h2 id="pulse-title">Lo que España está deseando para 2027</h2>`,
-    `  <p class="section-lead">Cada 3 horas analizamos de forma automática y 100 % anónima los deseos voluntarios compartidos con la uva.</p>`,
+    `  <p class="section-lead">Los datos evolucionan en directo con cada deseo voluntario y la lectura editorial se renueva cada 3 horas.</p>`,
     `</div>`,
     `<figure class="pulse-quote-card">`,
     `  <figcaption class="pulse-quote-meta">`,
-    `    <span>✦ Lectura del evaluador</span>`,
+    `    <span>✦ Lectura del evaluador · Cada 3 h</span>`,
     updatedMeta,
     `  </figcaption>`,
     `  <blockquote class="pulse-quote-text">${escapeHtml(headline)}</blockquote>`,
@@ -486,7 +488,7 @@ export function injectLandingMetricsSsr(html, bundle) {
  */
 export function createMetricsService({
   metricsDb,
-  cacheTtlMs = 60_000,
+  cacheTtlMs = 15_000,
   now = () => Date.now(),
 } = {}) {
   let cachedBundle = null;
@@ -555,7 +557,7 @@ export function createMetricsService({
     return respond(200, {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
+        "Cache-Control": "public, max-age=15, stale-while-revalidate=30",
       },
       body: JSON.stringify(bundle),
     });

@@ -75,6 +75,19 @@ export function storage(env = process.env, request = fetch) {
     }
   }
 
+  function decryptRow(row) {
+    const hash = assertHash(row?.withdrawal_hash);
+    if (row?.consent !== consent) throw Error("Consentimiento inválido");
+    if (typeof row?.ciphertext !== "string" || !BASE64_RE.test(row.ciphertext))
+      throw Error("Cifrado inválido");
+    const data = Buffer.from(row.ciphertext, "base64");
+    if (data.length <= MIN_CIPHERTEXT_BYTES) throw Error("Cifrado truncado");
+    const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+    decipher.setAAD(Buffer.from(row.consent + "/" + hash));
+    decipher.setAuthTag(data.subarray(-16));
+    return Buffer.concat([decipher.update(data.subarray(12, -16)), decipher.final()]).toString();
+  }
+
   return {
     put(withdrawal_hash, text, created_at = new Date().toISOString()) {
       assertHash(withdrawal_hash);
@@ -96,6 +109,7 @@ export function storage(env = process.env, request = fetch) {
       const cutoff = assertIsoUtc(new Date(now - ageLimit).toISOString());
       return query("DELETE", { created_at: "lte." + cutoff });
     },
+    decryptRow,
     async *messages() {
       let after;
       while (true) {
@@ -108,15 +122,7 @@ export function storage(env = process.env, request = fetch) {
         if (!Array.isArray(rows) || !rows.length) return;
         for (const row of rows) {
           const hash = assertHash(row?.withdrawal_hash);
-          if (row?.consent !== consent) throw Error("Consentimiento inválido");
-          if (typeof row?.ciphertext !== "string" || !BASE64_RE.test(row.ciphertext))
-            throw Error("Cifrado inválido");
-          const data = Buffer.from(row.ciphertext, "base64");
-          if (data.length <= MIN_CIPHERTEXT_BYTES) throw Error("Cifrado truncado");
-          const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
-          decipher.setAAD(Buffer.from(row.consent + "/" + hash));
-          decipher.setAuthTag(data.subarray(-16));
-          yield Buffer.concat([decipher.update(data.subarray(12, -16)), decipher.final()]).toString();
+          yield decryptRow(row);
           after = hash;
         }
       }

@@ -59,6 +59,34 @@ export interface EditorialSummary {
   readonly summary: string;
   readonly highlights: readonly string[];
   readonly source: "gemini-helium" | "deterministic-fallback";
+  readonly generatedAt?: string;
+}
+
+export interface RawAggregateCounts {
+  readonly totalProcessed: number;
+  readonly validWishes: number;
+  readonly discardedWishes: number;
+  readonly refinedWishes: number;
+  readonly catConfidenceSum: number;
+  readonly conceptConfidenceSum: number;
+  readonly concreteCount: number;
+  readonly gratitudeCount: number;
+  readonly resilienceCount: number;
+  readonly humorCount: number;
+  readonly primaryCategoryCounts: Readonly<Record<string, number>>;
+  readonly presenceCategoryCounts: Readonly<Record<string, number>>;
+  readonly conceptCounts: Readonly<Record<string, number>>;
+  readonly emotionCounts: Readonly<Record<string, number>>;
+  readonly recipientCounts: Readonly<Record<string, number>>;
+  readonly natureCounts: Readonly<Record<string, number>>;
+}
+
+export interface FinalizeMetricsOptions {
+  readonly snapshotDate: string;
+  readonly generatedAt?: string;
+  readonly minWishesPublic?: number;
+  readonly minBucketCount?: number;
+  readonly sampled?: boolean;
 }
 
 export interface MetricsPayload {
@@ -116,7 +144,168 @@ function increment(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
 
+function mapToRecord(map: Map<string, number>): Record<string, number> {
+  return Object.fromEntries(map.entries());
+}
+
 export const EVALUATOR_VERSION = 3;
+
+/**
+ * Materializa un `MetricsPayload` público aplicando k-anonymity (`minWishesPublic`,
+ * `minBucketCount`), porcentajes, ordenación determinista y tiers de conceptos a partir
+ * de contadores brutos (procedentes tanto de SQL `compute_deseos_aggregates` como del
+ * acumulador en memoria).
+ */
+export function finalizeAggregateCounts(
+  counts: RawAggregateCounts,
+  {
+    snapshotDate,
+    generatedAt = new Date().toISOString(),
+    minWishesPublic = 20,
+    minBucketCount = 3,
+    sampled = false,
+  }: FinalizeMetricsOptions,
+): MetricsPayload {
+  const {
+    totalProcessed,
+    validWishes,
+    discardedWishes,
+    refinedWishes,
+    catConfidenceSum,
+    conceptConfidenceSum,
+    concreteCount,
+    gratitudeCount,
+    resilienceCount,
+    humorCount,
+    primaryCategoryCounts,
+    presenceCategoryCounts,
+    conceptCounts,
+    emotionCounts,
+    recipientCounts,
+    natureCounts,
+  } = counts;
+
+  const published = validWishes >= minWishesPublic;
+  const status: "published" | "collecting" = published ? "published" : "collecting";
+
+  if (!published) {
+    return {
+      schemaVersion: 1,
+      evaluatorVersion: EVALUATOR_VERSION,
+      snapshotDate,
+      generatedAt,
+      status,
+      minWishesPublic,
+      minBucketCount,
+      totalProcessed,
+      validWishes,
+      discardedWishes,
+      refinedWishes,
+      sampled,
+      avgCategoryConfidence: validWishes > 0 ? round3(catConfidenceSum / validWishes) : 0,
+      avgConceptConfidence: validWishes > 0 ? round3(conceptConfidenceSum / validWishes) : 0,
+      top10: [],
+      concepts: [],
+      emotions: [],
+      recipients: [],
+      natures: [],
+      intentRates: {
+        concretePct: 0,
+        genericPct: 0,
+        gratitudePct: 0,
+        resiliencePct: 0,
+        humorPct: 0,
+      },
+      editorial: null,
+    };
+  }
+
+  const top10: RankedCategoryMetric[] = WISH_CATEGORIES.map((cat) => {
+    const primaryCount = primaryCategoryCounts[cat.id] ?? 0;
+    const totalPresenceCount = presenceCategoryCounts[cat.id] ?? 0;
+    return {
+      id: cat.id,
+      label: cat.label,
+      primaryCount,
+      primaryPct: pct(primaryCount, validWishes),
+      totalPresenceCount,
+      totalPresencePct: pct(totalPresenceCount, validWishes),
+    };
+  })
+    .filter((row) => row.totalPresenceCount >= minBucketCount)
+    .sort(
+      (a, b) =>
+        b.primaryCount - a.primaryCount ||
+        b.totalPresenceCount - a.totalPresenceCount ||
+        a.id.localeCompare(b.id),
+    )
+    .slice(0, 10);
+
+  const rawConcepts = Object.entries(conceptCounts)
+    .filter(([id, count]) => CONCEPT_MAP.has(id) && count >= minBucketCount)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 24);
+
+  const maxConceptCount = rawConcepts[0]?.[1] ?? 1;
+  const concepts: ConceptMetric[] = rawConcepts.map(([id, count]) => {
+    const def = CONCEPT_MAP.get(id)!;
+    const ratio = count / maxConceptCount;
+    const tier: 1 | 2 | 3 | 4 =
+      ratio >= 0.72 ? 1 : ratio >= 0.45 ? 2 : ratio >= 0.25 ? 3 : 4;
+    return {
+      id: def.id,
+      label: def.label,
+      category: def.category,
+      count,
+      pct: pct(count, validWishes),
+      tier,
+    };
+  });
+
+  const buildDist = (
+    defs: readonly { id: string; label: string }[],
+    distCounts: Readonly<Record<string, number>>,
+  ): DistributionItem[] =>
+    defs
+      .map((def) => {
+        const count = distCounts[def.id] ?? 0;
+        return { id: def.id, label: def.label, count, pct: pct(count, validWishes) };
+      })
+      .filter((item) => item.count >= minBucketCount)
+      .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+
+  const concretePct = pct(concreteCount, validWishes);
+
+  return {
+    schemaVersion: 1,
+    evaluatorVersion: EVALUATOR_VERSION,
+    snapshotDate,
+    generatedAt,
+    status,
+    minWishesPublic,
+    minBucketCount,
+    totalProcessed,
+    validWishes,
+    discardedWishes,
+    refinedWishes,
+    sampled,
+    avgCategoryConfidence: round3(catConfidenceSum / validWishes),
+    avgConceptConfidence: round3(conceptConfidenceSum / validWishes),
+    top10,
+    concepts,
+    emotions: buildDist(WISH_EMOTIONS, emotionCounts),
+    recipients: buildDist(WISH_RECIPIENTS, recipientCounts),
+    natures: buildDist(WISH_NATURES, natureCounts),
+    intentRates: {
+      concretePct,
+      genericPct: Math.round((100 - concretePct) * 10) / 10,
+      gratitudePct: pct(gratitudeCount, validWishes),
+      resiliencePct: pct(resilienceCount, validWishes),
+      humorPct: pct(humorCount, validWishes),
+    },
+    editorial: null,
+  };
+}
 
 /**
  * Acumulador en memoria constante O(1): mantiene únicamente contadores numéricos
@@ -202,139 +391,29 @@ export function createMetricsAccumulator() {
       return { totalProcessed, validWishes, discardedWishes, refinedWishes };
     },
 
-    finalize({
-      snapshotDate,
-      generatedAt = new Date().toISOString(),
-      minWishesPublic = 20,
-      minBucketCount = 3,
-      sampled = false,
-    }: {
-      snapshotDate: string;
-      generatedAt?: string;
-      minWishesPublic?: number;
-      minBucketCount?: number;
-      sampled?: boolean;
-    }): MetricsPayload {
-      const published = validWishes >= minWishesPublic;
-      const status: "published" | "collecting" = published ? "published" : "collecting";
-
-      if (!published) {
-        return {
-          schemaVersion: 1,
-          evaluatorVersion: EVALUATOR_VERSION,
-          snapshotDate,
-          generatedAt,
-          status,
-          minWishesPublic,
-          minBucketCount,
-          totalProcessed,
-          validWishes,
-          discardedWishes,
-          refinedWishes,
-          sampled,
-          avgCategoryConfidence: validWishes > 0 ? round3(catConfidenceSum / validWishes) : 0,
-          avgConceptConfidence: validWishes > 0 ? round3(conceptConfidenceSum / validWishes) : 0,
-          top10: [],
-          concepts: [],
-          emotions: [],
-          recipients: [],
-          natures: [],
-          intentRates: {
-            concretePct: 0,
-            genericPct: 0,
-            gratitudePct: 0,
-            resiliencePct: 0,
-            humorPct: 0,
-          },
-          editorial: null,
-        };
-      }
-
-      const top10: RankedCategoryMetric[] = WISH_CATEGORIES.map((cat) => {
-        const primaryCount = primaryCategoryCounts.get(cat.id) ?? 0;
-        const totalPresenceCount = presenceCategoryCounts.get(cat.id) ?? 0;
-        return {
-          id: cat.id,
-          label: cat.label,
-          primaryCount,
-          primaryPct: pct(primaryCount, validWishes),
-          totalPresenceCount,
-          totalPresencePct: pct(totalPresenceCount, validWishes),
-        };
-      })
-        .filter((row) => row.totalPresenceCount >= minBucketCount)
-        .sort(
-          (a, b) =>
-            b.primaryCount - a.primaryCount ||
-            b.totalPresenceCount - a.totalPresenceCount ||
-            a.id.localeCompare(b.id),
-        )
-        .slice(0, 10);
-
-      const rawConcepts = [...conceptCounts.entries()]
-        .filter(([, count]) => count >= minBucketCount)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 24);
-
-      const maxConceptCount = rawConcepts[0]?.[1] ?? 1;
-      const concepts: ConceptMetric[] = rawConcepts.map(([id, count]) => {
-        const def = CONCEPT_MAP.get(id)!;
-        const ratio = count / maxConceptCount;
-        const tier: 1 | 2 | 3 | 4 =
-          ratio >= 0.72 ? 1 : ratio >= 0.45 ? 2 : ratio >= 0.25 ? 3 : 4;
-        return {
-          id: def.id,
-          label: def.label,
-          category: def.category,
-          count,
-          pct: pct(count, validWishes),
-          tier,
-        };
-      });
-
-      const buildDist = (
-        defs: readonly { id: string; label: string }[],
-        counts: Map<string, number>,
-      ): DistributionItem[] =>
-        defs
-          .map((def) => {
-            const count = counts.get(def.id) ?? 0;
-            return { id: def.id, label: def.label, count, pct: pct(count, validWishes) };
-          })
-          .filter((item) => item.count >= minBucketCount)
-          .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
-
-      const concretePct = pct(concreteCount, validWishes);
-
+    getRawCounts(): RawAggregateCounts {
       return {
-        schemaVersion: 1,
-        evaluatorVersion: EVALUATOR_VERSION,
-        snapshotDate,
-        generatedAt,
-        status,
-        minWishesPublic,
-        minBucketCount,
         totalProcessed,
         validWishes,
         discardedWishes,
         refinedWishes,
-        sampled,
-        avgCategoryConfidence: round3(catConfidenceSum / validWishes),
-        avgConceptConfidence: round3(conceptConfidenceSum / validWishes),
-        top10,
-        concepts,
-        emotions: buildDist(WISH_EMOTIONS, emotionCounts),
-        recipients: buildDist(WISH_RECIPIENTS, recipientCounts),
-        natures: buildDist(WISH_NATURES, natureCounts),
-        intentRates: {
-          concretePct,
-          genericPct: Math.round((100 - concretePct) * 10) / 10,
-          gratitudePct: pct(gratitudeCount, validWishes),
-          resiliencePct: pct(resilienceCount, validWishes),
-          humorPct: pct(humorCount, validWishes),
-        },
-        editorial: null,
+        catConfidenceSum,
+        conceptConfidenceSum,
+        concreteCount,
+        gratitudeCount,
+        resilienceCount,
+        humorCount,
+        primaryCategoryCounts: mapToRecord(primaryCategoryCounts),
+        presenceCategoryCounts: mapToRecord(presenceCategoryCounts),
+        conceptCounts: mapToRecord(conceptCounts),
+        emotionCounts: mapToRecord(emotionCounts),
+        recipientCounts: mapToRecord(recipientCounts),
+        natureCounts: mapToRecord(natureCounts),
       };
+    },
+
+    finalize(options: FinalizeMetricsOptions): MetricsPayload {
+      return finalizeAggregateCounts(this.getRawCounts(), options);
     },
   };
 }
@@ -343,7 +422,10 @@ export function createMetricsAccumulator() {
  * Fallback editorial en tono humano si Gemini Helium no está disponible.
  * Se construye exclusivamente a partir de las tendencias agregadas.
  */
-export function buildDeterministicEditorialFallback(metrics: MetricsPayload): EditorialSummary {
+export function buildDeterministicEditorialFallback(
+  metrics: MetricsPayload,
+  generatedAt = new Date().toISOString(),
+): EditorialSummary {
   const leader = metrics.top10[0];
   const second = metrics.top10[1];
   const topEmotion = metrics.emotions[0];
@@ -400,5 +482,6 @@ export function buildDeterministicEditorialFallback(metrics: MetricsPayload): Ed
     summary: summaryParts.join(" "),
     highlights: highlights.slice(0, 3),
     source: "deterministic-fallback",
+    generatedAt,
   };
 }
