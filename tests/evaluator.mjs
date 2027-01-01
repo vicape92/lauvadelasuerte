@@ -510,3 +510,14 @@ test("metricsStorage, /api/deseos-metricas y SSR en static.js validan entradas, 
   assert.ok(headers["Content-Security-Policy"].includes("style-src 'self'"));
   assert.ok(body.includes("Salud y bienestar"));
 });
+
+test("evaluator/index.ts está disponible en el contexto y carga sin errores de sintaxis TS", async () => {
+  const { existsSync } = await import("node:fs");
+  const { readFile } = await import("node:fs/promises");
+  const dockerignoreUrl = new URL("../.dockerignore", import.meta.url);
+  if (existsSync(dockerignoreUrl)) {
+    const dockerignore = await readFile(dockerignoreUrl, "utf8");
+    assert.match(dockerignore, /^!evaluator\/\*\*$/m);
+  }
+  await import("../evaluator/index.ts");
+});

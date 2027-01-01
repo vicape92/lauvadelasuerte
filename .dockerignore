@@ -7,5 +7,6 @@
 !public/**
 !src/**
 !server/**
+!evaluator/**
 !supabase/**
 !tests/**
