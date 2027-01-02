@@ -137,7 +137,9 @@
         </symbol>
       </defs>
     </svg>
-    <div id="backdrop" aria-hidden="true"></div>
+    <canvas id="backdrop" aria-hidden="true"></canvas>
+    <canvas hidden id="table" aria-hidden="true"></canvas>
+    <div id="sky" aria-hidden="true"></div>
     <header class="flex items-center justify-between">
       <a href="/" id="brand-home" class="brand flex items-center gap-2">
         <img width="34" height="34" src="/favicon.svg" alt="" />La Uva de la Suerte
@@ -153,7 +155,7 @@
           aria-label="Apoyar con Revolut"
           title="Apoyar con Revolut"
           ><svg aria-hidden="true"><use href="#revolut" /></svg></a
-        ><button id="motion" class="circle" aria-label="Pausar animación 3D" title="Pausar animación 3D">
+        ><button id="motion" class="circle" hidden aria-label="Pausar animación 3D" title="Pausar animación 3D">
           <svg aria-hidden="true"><use href="#pause" /></svg></button
         ><button id="mute" class="circle" aria-label="Silenciar sonido">
           <svg aria-hidden="true"><use href="#sound" /></svg></button
@@ -191,7 +193,8 @@
       <section id="stage">
         <h2 id="intro" hidden></h2>
         <div id="fruit">
-          <div id="view" role="img" aria-label="Uva 3D. Arrastra para girar"></div>
+          <canvas id="view" aria-label="Uva 3D. Arrastra para girar"></canvas>
+          <div id="fallback" hidden>🍇</div>
           <button hidden id="open" aria-label="Abrir mensaje">
             <svg viewBox="0 0 100 100">
               <circle cx="50" cy="50" r="48" pathLength="100" />

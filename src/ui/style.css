@@ -12,8 +12,30 @@
 body {
   min-height: 100vh;
   min-height: 100dvh;
-  background: #fff1d8;
+  background: #eee7ff;
   overscroll-behavior: none;
+}
+#sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 29% 42%, #fffdf9 1%, transparent 42%),
+    radial-gradient(ellipse at 6% 96%, #ffdaed, transparent 49%),
+    radial-gradient(ellipse at 90% 92%, #dddfff, transparent 54%),
+    linear-gradient(137deg, #d9ccff, #efe5ff 60%, #dfcaff);
+}
+#sky i {
+  position: absolute;
+  background: white;
+  border-radius: 100%;
+}
+#sky b {
+  position: absolute;
+  line-height: 1;
+  color: white;
+  text-shadow: 0 0 12px #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -386,7 +408,8 @@ body.receiving main {
   font-weight: 550;
   margin-top: 5px;
 }
-#open {
+#open,
+#fallback {
   position: absolute;
   top: 55%;
   left: 50%;
@@ -408,6 +431,9 @@ body.receiving main {
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
   stroke-linecap: butt;
+}
+#fallback {
+  font-size: min(30vw, 25vh);
 }
 .revealed #stage {
   position: fixed;
@@ -724,11 +750,38 @@ body.receiving main {
     font-size: 10px;
   }
 }
+#backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+  display: none;
+}
+body[data-backdrop3d="true"] #backdrop {
+  display: block;
+}
+body[data-backdrop3d="true"] :is(#sky, #table) {
+  display: none !important;
+}
 body.motif-hover {
   cursor: pointer;
 }
+#table {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+}
 body {
   position: relative;
+}
+body:is([data-theme="1"], [data-theme="3"], [data-theme="7"]) #sky,
+body[data-dark="true"] #sky {
+  display: none;
 }
 #options {
   display: flex;

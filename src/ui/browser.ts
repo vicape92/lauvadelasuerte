@@ -1,12 +1,11 @@
+import { applyTable, darkTheme } from "./table";
 import { setupSocial } from "./social";
 import "./style.css";
 import { finishes } from "../materials/finishes";
 import { gesture } from "./gesture";
 import * as sound from "../audio";
 import type { CapsuleActions } from "../application/ports";
-import type { BackdropController } from "../scene/backdrop";
-import type { Grape } from "../scene/grape";
-import { darkTheme, safeTheme, THEMES } from "../scene/themes";
+import type { BackdropController } from "../scene/backdropTypes";
 import { clean, MESSAGE_LIMIT, validateWish, type Wish } from "../domain/wish";
 import { normalizeRevolutUrl } from "../domain/revolut";
 import {
@@ -28,12 +27,26 @@ import {
 import { mountStoryCard, type CardPreviewBridge } from "./storyCard";
 import { hydrateLandingMetrics } from "./landingMetrics";
 export type { CardPreviewBridge };
+interface Preview {
+  set(material: number, message: string): void;
+  drag(x: number, y: number): void;
+  charge(power: number): void;
+  reset(): void;
+}
+export interface MountController {
+  attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController): void;
+  activate2DFallback(): void;
+}
 export function mount(
   app: CapsuleActions,
-  model: Grape,
-  backdrop: BackdropController,
   cardPreview?: CardPreviewBridge,
-) {
+): MountController {
+  let model: Preview | undefined;
+  let backdrop: BackdropController | undefined;
+  let threeSettled = false;
+  let activeMaterial = 0;
+  let activeText = "";
+  let starsBuilt = false;
   const homeTitle = document.title;
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -53,26 +66,51 @@ export function mount(
   enableLightDismissFallback();
   const defaultMaterial = 0;
   let material = defaultMaterial;
+  let currentTheme = 0;
+  let use3DBackdrop = false;
   const theme = el<HTMLSelectElement>("theme");
   const defaultTheme = Number(theme.value);
   const hintText = document.getElementById("hint-text");
+  let fallbackTable: ((id: number) => void) | undefined;
   const motionBtn = el<HTMLButtonElement>("motion");
 
-  motionBtn.onclick = () => {
-    const paused = !backdrop.isPaused();
-    backdrop.setPaused(paused);
-    motionBtn
-      .querySelector("use")!
-      .setAttribute("href", paused ? "#play" : "#pause");
-    const label = paused ? "Reanudar animación 3D" : "Pausar animación 3D";
-    motionBtn.setAttribute("aria-label", label);
-    motionBtn.title = label;
-  };
+  function ensureStars() {
+    if (starsBuilt) return;
+    starsBuilt = true;
+    for (let i = 0; i < 80; i++) {
+      const star = document.createElement(i < 12 ? "b" : "i");
+      const size = Math.random() * 3 + 1;
+      star.style.left = Math.random() * 98 + "%";
+      star.style.top = Math.random() * 98 + "%";
+      star.style.opacity = String(Math.random() * 0.6 + 0.32);
+      star.style.width = size + "px";
+      star.style.height = size + "px";
+      star.style.fontSize = size * 7 + "px";
+      if (i < 12) star.textContent = "✦";
+      el("sky").append(star);
+    }
+  }
+
+  function activate2DFallback() {
+    use3DBackdrop = false;
+    delete document.body.dataset.backdrop3d;
+    motionBtn.hidden = true;
+    if (hintText) hintText.textContent = "Arrastra para girar";
+    ensureStars();
+    fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+    fallbackTable(currentTheme);
+  }
   function setTable(id: number) {
+    currentTheme = id;
     document.body.dataset.dark = String(darkTheme(id));
     document.body.dataset.theme = String(id);
-    backdrop.setTheme(id);
-    if (hintText) hintText.textContent = THEMES[safeTheme(id)].hint;
+    if (use3DBackdrop && backdrop) {
+      backdrop.setTheme(id);
+      if (hintText) hintText.textContent = backdrop.getHint(id);
+    } else if (threeSettled) {
+      fallbackTable ??= applyTable(el<HTMLCanvasElement>("table"), el("fruit"));
+      fallbackTable(id);
+    }
   }
   let onThemeSync: (() => void) | undefined;
   theme.onchange = () => {
@@ -222,7 +260,9 @@ export function mount(
     buttons.forEach((b, i) =>
       b.setAttribute("aria-pressed", String(i === material)),
     );
-    model.set(material, clean(message.value));
+    activeMaterial = material;
+    activeText = clean(message.value);
+    model?.set(activeMaterial, activeText);
     syncClearButton();
   }
   function resetCreator(options: { focusMessage?: boolean; announce?: boolean } = {}) {
@@ -235,7 +275,7 @@ export function mount(
     material = defaultMaterial;
     theme.value = String(defaultTheme);
     setTable(defaultTheme);
-    model.reset();
+    model?.reset();
     update();
     if (options.focusMessage) message.focus();
     if (options.announce) notify("Formulario vaciado.");
@@ -472,19 +512,19 @@ export function mount(
     el("fruit"),
     open,
     (x, y) => {
-      model.drag(x, y);
-      backdrop.setGrapeDrag(x, y);
+      model?.drag(x, y);
+      backdrop?.setGrapeDrag(x, y);
     },
     (p) => {
-      model.charge(p);
-      backdrop.setCharge(p);
+      model?.charge(p);
+      backdrop?.setCharge(p);
     },
     () => {
       const received = app.reveal();
       if (!received) return;
       revealedWish = received;
       document.body.classList.add("revealed");
-      for (const id of ["intro", "open", "hold"])
+      for (const id of ["intro", "open", "hold", "fallback"])
         el(id).hidden = true;
       el("recipient").textContent = received.to
         ? "Para " + received.to
@@ -530,6 +570,7 @@ export function mount(
     el("creator").hidden = !isCreator;
     el("options").hidden = isReceiving;
     el("result").hidden = true;
+    el("fallback").hidden = !threeSettled || !!model;
     for (const id of ["intro", "open", "hold"]) el(id).hidden = !isReceiving;
     if (isLanding) ensureLandingMetrics();
   }
@@ -559,8 +600,8 @@ export function mount(
     resetPow();
     resetGesture();
     clearPreview();
-    model.reset();
-    backdrop.setCharge(0);
+    model?.reset();
+    backdrop?.setCharge(0);
 
     if (parsed.kind === "landing") {
       await app.receive("");
@@ -620,7 +661,9 @@ export function mount(
       el("intro").textContent =
         (received.from ? received.from + " te envía" : "Te han enviado") +
         " una uva de la suerte para 2027";
-      model.set(received.material, received.message, true);
+      activeMaterial = received.material;
+      activeText = received.message;
+      model?.set(activeMaterial, activeText);
       document.title = "Te han enviado una Uva de la Suerte · 2027";
     } else {
       setViewVisibility("creator");
@@ -665,4 +708,50 @@ export function mount(
   window.addEventListener("popstate", () => void route());
   window.addEventListener("hashchange", () => void route());
   void route({ force: true });
+
+  function attach3D(loadedModel?: Preview, loadedBackdrop?: BackdropController) {
+    threeSettled = true;
+    model = loadedModel;
+    backdrop = loadedBackdrop;
+    if (model) {
+      model.set(activeMaterial, activeText);
+      el("fallback").hidden = true;
+    } else {
+      el("fallback").hidden = Boolean(revealedWish);
+      notify("3D no disponible. Puedes seguir usando la versión sencilla.");
+    }
+    if (backdrop) {
+      use3DBackdrop = true;
+      document.body.dataset.backdrop3d = "true";
+      motionBtn.hidden = false;
+      motionBtn.onclick = () => {
+        if (!backdrop) return;
+        const nextPaused = !backdrop.isPaused();
+        backdrop.setPaused(nextPaused);
+        motionBtn
+          .querySelector("use")!
+          .setAttribute("href", nextPaused ? "#play" : "#pause");
+        const label = nextPaused ? "Reanudar animación 3D" : "Pausar animación 3D";
+        motionBtn.setAttribute("aria-label", label);
+        motionBtn.title = label;
+      };
+      setTable(currentTheme);
+    } else {
+      activate2DFallback();
+    }
+    if (model || backdrop) {
+      if (revealedWish) {
+        cardPreview?.clear();
+        resultStoryCard.render(revealedWish, { force: true });
+      } else if (share.open) {
+        const createdWish = shareStoryCard.getWish();
+        if (createdWish) {
+          cardPreview?.clear();
+          shareStoryCard.render(createdWish, { force: true });
+        }
+      }
+    }
+  }
+
+  return { attach3D, activate2DFallback };
 }

@@ -4,5 +4,12 @@ export default defineConfig({
   plugins: [tailwind()],
   build: {
     target: "es2020",
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ["three"],
+        },
+      },
+    },
   },
 });
