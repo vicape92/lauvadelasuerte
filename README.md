@@ -18,6 +18,16 @@ Aplicación web interactiva para crear una uva 3D con un mensaje de Año Nuevo y
 
 De forma totalmente opcional y anónima (sin guardar remitente ni destinatario), quienes creen una uva desde España pueden sumar su deseo a un proyecto colectivo de análisis de datos. Los mensajes recopilados se normalizan y clasifican por temáticas mediante un modelo de IA con **Zero Data Retention** (sin retención ni entrenamiento con los datos) para construir una fotografía del pensamiento colectivo y publicar el **5 de enero de 2027** el **Top 10 de los deseos** que más enviamos a nuestros seres queridos, amigos y familiares.
 
+## Cómo se dibuja la escena
+
+Toda la escena es SVG animado con CSS, sin WebGL ni canvas en vivo ni bucle de render (`src/scene`):
+
+- **Profundidad real**: cada pieza es un `<svg>` propio dentro de un contexto `preserve-3d` con perspectiva. Los sólidos (corazones, estrellas, engranajes) apilan láminas en Z y los cristales son octaedros de ocho caras.
+- **Uva**: degradados muestreados de una ecuación de luz difusa; las pecas y el rabito se proyectan con `sin()`/`cos()` de CSS sobre `--spin` y `--tilt`.
+- **Movimiento**: JavaScript solo publica variables (puntero, arrastre, carga) y las transiciones y `@keyframes` hacen el resto.
+- **Opacidad animada**: esas capas van en `.haze` o `.fx`, fuera del contexto 3D de los sólidos; si se mezclan, Chromium las recorta al cruzarse con planos inclinados.
+- **Tarjeta de Stories**: reutiliza los mismos dibujos en un SVG autocontenido que se rasteriza a PNG.
+
 ## Desarrollo local
 
 Requisitos: Node.js y npm.
